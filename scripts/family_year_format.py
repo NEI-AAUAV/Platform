@@ -159,8 +159,9 @@ def print_plan(changes: Sequence[Change]) -> None:
         print("Every role in scope already uses the academic format.")
         return
 
-    width = max(len(change.role_id) for change in changes)
-    print(f"{'role id'.ljust(width)}  nome                            antes -> depois")
+    header = "role id"
+    width = max(len(header), *(len(change.role_id) for change in changes))
+    print(f"{header.ljust(width)}  nome                            antes -> depois")
     for change in changes:
         print(
             f"{change.role_id.ljust(width)}  {change.name[:30].ljust(30)}  "
