@@ -16,7 +16,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import MaterialSymbol from "components/MaterialSymbol";
 import { CloseIcon } from "assets/icons/google";
 import { formatYear, formatYearRange } from "pages/Family/utils";
-import { groupInsignias, aggregateBadges } from "pages/Family/insignias";
+import { groupInsigniasByOrg, aggregateBadges } from "pages/Family/insignias";
 import { colors } from "pages/Family/config";
 import heartBorder from "assets/icons/heart_border.svg";
 import Avatar from "components/Avatar";
@@ -100,9 +100,9 @@ const ProfileViewModal = ({ isOpen, user, allUsers, onClose, onNavigateToNode })
 
     // Group insignias by organization AND by the body inside it, so roles of
     // different bodies (Direção vs Mesa da Assembleia) never share a heading.
-    const insigniaGroups = groupInsignias(insignias);
+    const insigniaOrgs = groupInsigniasByOrg(insignias);
 
-    const hasInsigniasSection = insigniaGroups.length > 0;
+    const hasInsigniasSection = insigniaOrgs.length > 0;
     const hasPatraoSection = Boolean(patraoData);
     const hasChildrenSection = childrenList.length > 0;
 
@@ -235,13 +235,26 @@ const ProfileViewModal = ({ isOpen, user, allUsers, onClose, onNavigateToNode })
                                             </h4>
                                         </div>
                                         <div className="space-y-4">
-                                            {insigniaGroups.map((group) => (
-                                                <div key={group.key}>
+                                            {insigniaOrgs.map((orgGroup) => (
+                                                <div key={orgGroup.org}>
                                                     <div className="font-semibold text-base-content/80 mb-2">
-                                                        {group.label}
+                                                        {orgGroup.org}
                                                     </div>
-                                                    <div className="space-y-2">
-                                                        {aggregateBadges(group.badges).map((entry) => {
+                                                    <div className="space-y-3">
+                                                    {orgGroup.bodies.map((bodyGroup) => (
+                                                    <div
+                                                        key={bodyGroup.key}
+                                                        className={classNames(
+                                                            "space-y-2",
+                                                            bodyGroup.body && "ml-3 border-l border-base-content/10 pl-3"
+                                                        )}
+                                                    >
+                                                        {bodyGroup.body && (
+                                                            <div className="text-sm font-medium text-base-content/60">
+                                                                {bodyGroup.body}
+                                                            </div>
+                                                        )}
+                                                        {aggregateBadges(bodyGroup.badges).map((entry) => {
                                                             const isExpandable = entry.mandates > 1;
                                                             const isExpanded = expandedRoles.has(entry.roleKey);
 
@@ -326,6 +339,8 @@ const ProfileViewModal = ({ isOpen, user, allUsers, onClose, onNavigateToNode })
                                                                 </div>
                                                             );
                                                         })}
+                                                    </div>
+                                                    ))}
                                                     </div>
                                                 </div>
                                             ))}

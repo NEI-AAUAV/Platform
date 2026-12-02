@@ -144,3 +144,33 @@ export function aggregateBadges(badges) {
         })
         .sort((a, b) => latestYear(b) - latestYear(a));
 }
+
+/**
+ * Nest the groups one level further: one entry per organization, each holding
+ * its bodies. Keeps bodies apart (roles of different bodies never mix) while
+ * naming the organization only once.
+ *
+ * @param {Array<Object>} insignias - entries with { name, parent_org_name, ... }
+ * @returns {Array<{org: string, bodies: Array<{key: string, body: string|null, badges: Array<Object>}>}>}
+ */
+export function groupInsigniasByOrg(insignias) {
+    const groups = groupInsignias(insignias);
+    if (!groups.length) return [];
+
+    const byOrg = new Map();
+
+    for (const group of groups) {
+        const body = { key: group.key, body: group.body, badges: group.badges };
+        const existing = byOrg.get(group.org);
+
+        if (existing) {
+            byOrg.set(group.org, { ...existing, bodies: [...existing.bodies, body] });
+        } else {
+            byOrg.set(group.org, { org: group.org, bodies: [body] });
+        }
+    }
+
+    // groupInsignias already sorted by priority then body, and Map preserves
+    // insertion order, so the organizations come out in that same order.
+    return [...byOrg.values()];
+}

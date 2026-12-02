@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 
-import { groupInsignias, aggregateBadges, ORG_PRIORITY } from "../../../pages/Family/insignias";
+import { groupInsignias, groupInsigniasByOrg, aggregateBadges, ORG_PRIORITY } from "../../../pages/Family/insignias";
 import { formatYearRange } from "../../../pages/Family/utils";
 
 const insignia = (overrides) => ({
@@ -194,5 +194,60 @@ describe("formatYearRange", () => {
     test("returns a dash without years", () => {
         // Arrange / Act / Assert
         expect(formatYearRange([], "civil")).toBe("-");
+    });
+});
+
+describe("groupInsigniasByOrg", () => {
+    test("nests the bodies under a single organization entry", () => {
+        // Arrange
+        const insignias = [
+            insignia({ parent_org_name: "Direção", role_name: "Secretário" }),
+            insignia({ parent_org_name: "Mesa da Assembleia", role_name: "Segundo Secretário" }),
+            insignia({ parent_org_name: "Conselho Fiscal", role_name: "Relator" }),
+        ];
+
+        // Act
+        const orgs = groupInsigniasByOrg(insignias);
+
+        // Assert
+        expect(orgs).toHaveLength(1);
+        expect(orgs[0].org).toBe("AETTUA");
+        expect(orgs[0].bodies.map(b => b.body)).toEqual([
+            "Conselho Fiscal",
+            "Direção",
+            "Mesa da Assembleia",
+        ]);
+    });
+
+    test("keeps the organization priority order", () => {
+        // Arrange
+        const insignias = [
+            insignia({ name: "AETTUA", parent_org_name: "Direção" }),
+            insignia({ name: "CF", parent_org_name: null }),
+            insignia({ name: "NEI", parent_org_name: null }),
+        ];
+
+        // Act
+        const orgs = groupInsigniasByOrg(insignias);
+
+        // Assert
+        expect(orgs.map(o => o.org)).toEqual(["CF", "NEI", "AETTUA"]);
+    });
+
+    test("gives an organization without bodies a single null body", () => {
+        // Arrange
+        const insignias = [insignia({ name: "NEI", parent_org_name: null })];
+
+        // Act
+        const [org] = groupInsigniasByOrg(insignias);
+
+        // Assert
+        expect(org.bodies).toHaveLength(1);
+        expect(org.bodies[0].body).toBeNull();
+    });
+
+    test("returns empty array without insignias", () => {
+        // Arrange / Act / Assert
+        expect(groupInsigniasByOrg([])).toEqual([]);
     });
 });
