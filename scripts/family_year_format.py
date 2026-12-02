@@ -3,8 +3,9 @@
 
 Mandates run over an academic year, but the stored ``year`` is a single
 two-digit number, so a badge reads "2022" instead of "22/23". The format is a
-per-role display setting that is inherited by sub-roles, so writing it on the
-organization roots is enough for every badge under them.
+per-role display setting. This script updates every existing role in the
+selected organization subtrees because descendants can have their own format.
+New roles still use the API's default format.
 
 Nothing is written unless ``--apply`` is passed.
 
@@ -37,11 +38,6 @@ ACADEMIC = "academic"
 #: Organization roots whose subtrees hold mandate roles.
 #: ".1." Faina, ".2." NEI, ".3." AETTUA.
 DEFAULT_ROOTS = (".1.", ".2.", ".3.")
-
-#: How many path segments below the root are rewritten. Depth 2 covers the root
-#: and its bodies (".3." and ".3.33."), which is enough for inheritance to carry
-#: the format down to the individual positions.
-DEFAULT_DEPTH = 2
 
 
 class FamilyApiError(RuntimeError):
@@ -124,15 +120,17 @@ def depth_of(role_id: str) -> int:
     return len([part for part in role_id.split(".") if part])
 
 
-def is_in_scope(role_id: str, roots: Sequence[str], depth: int) -> bool:
+def is_in_scope(role_id: str, roots: Sequence[str], depth: Optional[int]) -> bool:
     if not role_id:
         return False
-    if depth_of(role_id) > depth:
+    if depth is not None and depth_of(role_id) > depth:
         return False
     return any(role_id.startswith(root) for root in roots)
 
 
-def plan_changes(roles: Sequence[dict], roots: Sequence[str], depth: int) -> list[Change]:
+def plan_changes(
+    roles: Sequence[dict], roots: Sequence[str], depth: Optional[int]
+) -> list[Change]:
     """List the in-scope roles that are not already academic."""
     changes = []
     for role in roles:
@@ -201,8 +199,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--depth",
         type=int,
-        default=DEFAULT_DEPTH,
-        help=f"deepest path level to rewrite (default: {DEFAULT_DEPTH})",
+        default=None,
+        help="deepest path level to rewrite (default: all descendants)",
     )
     parser.add_argument(
         "--apply",
@@ -231,7 +229,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         return 2
 
-    if args.depth < 1:
+    if args.depth is not None and args.depth < 1:
         print("error: --depth must be at least 1.", file=sys.stderr)
         return 2
 
