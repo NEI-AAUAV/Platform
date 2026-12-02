@@ -193,6 +193,9 @@ export function getSuggestedPatroes(startYear, allUsers) {
         .sort((a, b) => b.start_year - a.start_year); // Most recent first
 }
 
+// Maximum individual years listed before the range is elided
+const MAX_YEARS_LISTED = 3;
+
 /**
  * Format year for display
  * @param {number} y - Year (2-digit format like 24)
@@ -211,6 +214,27 @@ export function formatYear(y, fmt = 'civil') {
 
     if (y < 100) return `20${y.toString().padStart(2, "0")}`;
     return y.toString();
+}
+
+/**
+ * Format a list of years held for the same role as a compact range
+ * @param {Array<number>} years - Years, most recent first
+ * @param {string} fmt - Format type: 'civil' or 'academic'
+ * @returns {string} Formatted range, e.g. "22/23 – 24/25" or "2022, 2024"
+ */
+export function formatYearRange(years, fmt = 'civil') {
+    const valid = (years || []).filter(y => Number.isFinite(y)).sort((a, b) => a - b);
+
+    if (valid.length === 0) return "-";
+    if (valid.length === 1) return formatYear(valid[0], fmt);
+
+    const isContiguous = valid.every((y, i) => i === 0 || y === valid[i - 1] + 1);
+    if (isContiguous) {
+        return `${formatYear(valid[0], fmt)} – ${formatYear(valid[valid.length - 1], fmt)}`;
+    }
+
+    const shown = valid.slice(-MAX_YEARS_LISTED).reverse().map(y => formatYear(y, fmt));
+    return valid.length > MAX_YEARS_LISTED ? `${shown.join(", ")}, …` : shown.join(", ");
 }
 
 // PropTypes definitions for documentation

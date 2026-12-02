@@ -6,6 +6,7 @@ import React from "react";
 import PropTypes from "prop-types";
 import MaterialSymbol from "components/MaterialSymbol";
 import { organizations } from "pages/Family/data";
+import { formatYear } from "pages/Family/utils";
 
 const RoleDisplay = ({
     roles = [],
@@ -67,7 +68,9 @@ const RoleDisplay = ({
                                             </span>
                                         )}
                                     </span>
-                                    <span className="text-[10px] text-base-content/60">Ano {role.year}</span>
+                                    <span className="text-[10px] text-base-content/60">
+                                        Ano {formatYear(role.year, role.year_display_format)}
+                                    </span>
                                 </div>
                                 {onRemove && (
                                     <button

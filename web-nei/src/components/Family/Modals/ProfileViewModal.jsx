@@ -7,6 +7,8 @@
  * Optimized to use local data (no extra API calls).
  */
 
+import { useState } from "react";
+import classNames from "classnames";
 import { useCourses } from "hooks/useFamilyData";
 import PropTypes from "prop-types";
 import { createPortal } from "react-dom";
@@ -14,7 +16,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import MaterialSymbol from "components/MaterialSymbol";
 import { CloseIcon } from "assets/icons/google";
 import { formatYear } from "pages/Family/utils";
-import { keyedByContent } from "utils/keys";
+import { groupInsigniasByOrg, aggregateBadges } from "pages/Family/insignias";
+import InsigniaRow from "./InsigniaRow";
 import { colors } from "pages/Family/config";
 import heartBorder from "assets/icons/heart_border.svg";
 import Avatar from "components/Avatar";
@@ -31,6 +34,21 @@ import { useBodyScrollLock } from "components/Modal";
  */
 const ProfileViewModal = ({ isOpen, user, allUsers, onClose, onNavigateToNode }) => {
     const { courses } = useCourses();
+
+    // Role keys whose individual mandates are expanded
+    const [expandedRoles, setExpandedRoles] = useState(() => new Set());
+
+    const toggleRole = (roleKey) => {
+        setExpandedRoles((previous) => {
+            const next = new Set(previous);
+            if (next.has(roleKey)) {
+                next.delete(roleKey);
+            } else {
+                next.add(roleKey);
+            }
+            return next;
+        });
+    };
 
     // Lock body scroll when modal is open
     useBodyScrollLock(isOpen);
@@ -81,15 +99,11 @@ const ProfileViewModal = ({ isOpen, user, allUsers, onClose, onNavigateToNode })
     const courseName = getCourseName(user.course_id);
     const insignias = getUserInsignias();
 
-    // Group insignias by organization (name)
-    const groupedByOrg = insignias.reduce((acc, ins) => {
-        const org = ins.name || "Outros";
-        if (!acc[org]) acc[org] = [];
-        acc[org].push(ins);
-        return acc;
-    }, {});
+    // Group insignias by organization AND by the body inside it, so roles of
+    // different bodies (Direção vs Mesa da Assembleia) never share a heading.
+    const insigniaOrgs = groupInsigniasByOrg(insignias);
 
-    const hasInsigniasSection = Object.keys(groupedByOrg).length > 0;
+    const hasInsigniasSection = insigniaOrgs.length > 0;
     const hasPatraoSection = Boolean(patraoData);
     const hasChildrenSection = childrenList.length > 0;
 
@@ -222,50 +236,38 @@ const ProfileViewModal = ({ isOpen, user, allUsers, onClose, onNavigateToNode })
                                             </h4>
                                         </div>
                                         <div className="space-y-4">
-                                            {Object.entries(groupedByOrg).map(([org, items]) => {
-                                                // Find parent org name if any of the items have it and it's different from org
-                                                const parentOrg = items.find(ins => ins.parent_org_name && ins.parent_org_name !== org)?.parent_org_name;
-                                                return (
-                                                    <div key={org}>
-                                                        <div className="font-semibold text-base-content/80 mb-2">
-                                                            {parentOrg ? `${parentOrg} › ${org}` : org}
-                                                        </div>
-                                                        <div className="space-y-2">
-                                                            {keyedByContent(items, (ins) => `${ins.role_name || ins.role || ins.name}-${ins.year}`).map(({ item: ins, key }) => (
-                                                                <div
-                                                                    key={key}
-                                                                    className="flex items-center gap-3 p-3 rounded-xl bg-base-200/50 hover:bg-base-200 transition-colors"
-                                                                >
-                                                                    {/* Dynamic icon from backend */}
-                                                                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-base-300 flex-shrink-0">
-                                                                        {ins.icon ? (
-                                                                            <img
-                                                                                src={ins.icon}
-                                                                                alt=""
-                                                                                className="h-6 w-6 object-contain"
-                                                                            />
-                                                                        ) : (
-                                                                            <MaterialSymbol
-                                                                                icon="badge"
-                                                                                size={20}
-                                                                                className="text-base-content/50"
-                                                                            />
-                                                                        )}
-                                                                    </div>
-                                                                    <div className="flex-1 min-w-0">
-                                                                        <div className="font-medium truncate">
-                                                                            {ins.role_name || ins.role || ins.name}
-                                                                        </div>
-                                                                        <div className="text-sm text-base-content/50">
-                                                                            {formatYear(ins.year, ins.year_display_format || "civil")}
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            ))}
-                                                        </div>
+                                            {insigniaOrgs.map((orgGroup) => (
+                                                <div key={orgGroup.org}>
+                                                    <div className="font-semibold text-base-content/80 mb-2">
+                                                        {orgGroup.org}
                                                     </div>
-                                                );
-                                            })}
+                                                    <div className="space-y-3">
+                                                    {orgGroup.bodies.map((bodyGroup) => (
+                                                    <div
+                                                        key={bodyGroup.key}
+                                                        className={classNames(
+                                                            "space-y-2",
+                                                            bodyGroup.body && "ml-3 border-l border-base-content/10 pl-3"
+                                                        )}
+                                                    >
+                                                        {bodyGroup.body && (
+                                                            <div className="text-sm font-medium text-base-content/60">
+                                                                {bodyGroup.body}
+                                                            </div>
+                                                        )}
+                                                        {aggregateBadges(bodyGroup.badges).map((entry) => (
+                                                            <InsigniaRow
+                                                                key={entry.roleKey}
+                                                                entry={entry}
+                                                                isExpanded={expandedRoles.has(entry.roleKey)}
+                                                                onToggle={toggleRole}
+                                                            />
+                                                        ))}
+                                                    </div>
+                                                    ))}
+                                                    </div>
+                                                </div>
+                                            ))}
                                         </div>
                                     </div>
                                 )}
