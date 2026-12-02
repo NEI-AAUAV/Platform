@@ -15,8 +15,9 @@ import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import MaterialSymbol from "components/MaterialSymbol";
 import { CloseIcon } from "assets/icons/google";
-import { formatYear, formatYearRange } from "pages/Family/utils";
+import { formatYear } from "pages/Family/utils";
 import { groupInsigniasByOrg, aggregateBadges } from "pages/Family/insignias";
+import InsigniaRow from "./InsigniaRow";
 import { colors } from "pages/Family/config";
 import heartBorder from "assets/icons/heart_border.svg";
 import Avatar from "components/Avatar";
@@ -254,91 +255,14 @@ const ProfileViewModal = ({ isOpen, user, allUsers, onClose, onNavigateToNode })
                                                                 {bodyGroup.body}
                                                             </div>
                                                         )}
-                                                        {aggregateBadges(bodyGroup.badges).map((entry) => {
-                                                            const isExpandable = entry.mandates > 1;
-                                                            const isExpanded = expandedRoles.has(entry.roleKey);
-
-                                                            return (
-                                                                <div key={entry.roleKey}>
-                                                                    <div
-                                                                        className={classNames(
-                                                                            "flex items-center gap-3 p-3 rounded-xl bg-base-200/50 transition-colors",
-                                                                            isExpandable && "cursor-pointer hover:bg-base-200"
-                                                                        )}
-                                                                        role={isExpandable ? "button" : undefined}
-                                                                        tabIndex={isExpandable ? 0 : undefined}
-                                                                        aria-expanded={isExpandable ? isExpanded : undefined}
-                                                                        onClick={isExpandable ? () => toggleRole(entry.roleKey) : undefined}
-                                                                        onKeyDown={isExpandable ? (e) => {
-                                                                            if (e.key === "Enter" || e.key === " ") {
-                                                                                e.preventDefault();
-                                                                                toggleRole(entry.roleKey);
-                                                                            }
-                                                                        } : undefined}
-                                                                    >
-                                                                        {/* Dynamic icon from backend */}
-                                                                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-base-300 flex-shrink-0">
-                                                                            {entry.icon ? (
-                                                                                <img
-                                                                                    src={entry.icon}
-                                                                                    alt=""
-                                                                                    className="h-6 w-6 object-contain"
-                                                                                />
-                                                                            ) : (
-                                                                                <MaterialSymbol
-                                                                                    icon="badge"
-                                                                                    size={20}
-                                                                                    className="text-base-content/50"
-                                                                                />
-                                                                            )}
-                                                                        </div>
-                                                                        <div className="flex-1 min-w-0">
-                                                                            <div className="font-medium truncate">
-                                                                                {entry.roleName}
-                                                                            </div>
-                                                                            <div className="text-sm text-base-content/50">
-                                                                                {formatYearRange(entry.years, entry.format)}
-                                                                                {isExpandable && (
-                                                                                    <span className="ml-2 badge badge-xs badge-ghost align-middle">
-                                                                                        {entry.mandates} mandatos
-                                                                                    </span>
-                                                                                )}
-                                                                            </div>
-                                                                        </div>
-                                                                        {isExpandable && (
-                                                                            <MaterialSymbol
-                                                                                icon="expand_more"
-                                                                                size={20}
-                                                                                className={classNames(
-                                                                                    "text-base-content/40 transition-transform flex-shrink-0",
-                                                                                    isExpanded && "rotate-180"
-                                                                                )}
-                                                                            />
-                                                                        )}
-                                                                    </div>
-
-                                                                    <AnimatePresence initial={false}>
-                                                                        {isExpandable && isExpanded && (
-                                                                            <motion.ul
-                                                                                initial={{ opacity: 0 }}
-                                                                                animate={{ opacity: 1 }}
-                                                                                exit={{ opacity: 0 }}
-                                                                                className="ml-12 mt-1 space-y-1 border-l border-base-content/10 pl-4"
-                                                                            >
-                                                                                {entry.years.map((year) => (
-                                                                                    <li
-                                                                                        key={`${entry.roleKey}-${year}`}
-                                                                                        className="text-sm text-base-content/60"
-                                                                                    >
-                                                                                        {formatYear(year, entry.format)}
-                                                                                    </li>
-                                                                                ))}
-                                                                            </motion.ul>
-                                                                        )}
-                                                                    </AnimatePresence>
-                                                                </div>
-                                                            );
-                                                        })}
+                                                        {aggregateBadges(bodyGroup.badges).map((entry) => (
+                                                            <InsigniaRow
+                                                                key={entry.roleKey}
+                                                                entry={entry}
+                                                                isExpanded={expandedRoles.has(entry.roleKey)}
+                                                                onToggle={toggleRole}
+                                                            />
+                                                        ))}
                                                     </div>
                                                     ))}
                                                     </div>
