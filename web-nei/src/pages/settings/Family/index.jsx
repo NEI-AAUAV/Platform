@@ -16,6 +16,7 @@ import BulkDeleteModal from "./BulkDeleteModal";
 import BulkImportModal from "./BulkImportModal";
 import OrphanModal from "./OrphanModal";
 import { organizations, colors } from "pages/Family/config";
+import { formatYear } from "pages/Family/utils";
 import { getErrorMessage } from "utils/error";
 import { keyedByContent } from "utils/keys";
 import { useUserStore } from "stores/useUserStore";
@@ -668,23 +669,6 @@ export function Component() {
   const totalPages = Math.ceil(total / limit);
 
 
-
-  // Helper to format year
-  const formatYear = (y, fmt) => {
-    if (!y && y !== 0) return "-";
-
-    // Academic Format: 23/24
-    if (fmt === "academic") {
-      const yearNum = Number.parseInt(y);
-      const yy = yearNum % 100;
-      const next = (yy + 1) % 100;
-      return `${yy.toString().padStart(2, "0")}/${next.toString().padStart(2, '0')}`;
-    }
-
-    // Civil Format (Default)
-    if (y < 100) return `20${y.toString().padStart(2, "0")}`;
-    return y;
-  };
 
 
 
