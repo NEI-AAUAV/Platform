@@ -2,8 +2,9 @@
 CRUD operations for Role collection.
 """
 
-from typing import Optional, List
+from typing import Dict, Optional, List
 
+from app.core.year_format import resolve_year_format
 from app.db.db import Role as RoleCollection
 from app.schemas.role import RoleCreate, RoleUpdate
 
@@ -14,9 +15,45 @@ class CRUDRole:
     def __init__(self):
         self.collection = RoleCollection
     
+    def stored_year_formats(self) -> Dict[str, Optional[str]]:
+        """Map every role path to the ``year_display_format`` stored on it.
+
+        A ``None`` value means the role inherits from its parent.
+        """
+        return {
+            r["_id"]: r.get("year_display_format")
+            for r in self.collection.find({}, {"year_display_format": 1})
+        }
+
+    @staticmethod
+    def _with_resolved_format(
+        role: Optional[dict], stored_formats: Dict[str, Optional[str]]
+    ) -> Optional[dict]:
+        """Return a copy of ``role`` carrying both the stored and resolved format.
+
+        ``year_display_format`` becomes the resolved value (what clients render)
+        and ``year_display_format_own`` keeps the stored one (what the admin UI
+        edits), so "inherit" stays distinguishable from "explicitly civil".
+        """
+        if not role:
+            return role
+
+        return {
+            **role,
+            "year_display_format_own": role.get("year_display_format"),
+            "year_display_format": resolve_year_format(role["_id"], stored_formats),
+        }
+
+    def _resolve_all(self, roles: List[dict]) -> List[dict]:
+        """Resolve the format of every role in ``roles``."""
+        stored_formats = self.stored_year_formats()
+        return [self._with_resolved_format(r, stored_formats) for r in roles]
+
     def get(self, id: str) -> Optional[dict]:
         """Get role by ID (path format like '.1.5.')."""
-        return self.collection.find_one({"_id": id})
+        return self._with_resolved_format(
+            self.collection.find_one({"_id": id}), self.stored_year_formats()
+        )
     
     def get_multi(
         self, 
@@ -36,11 +73,11 @@ class CRUDRole:
             query["super_roles"] = parent
         
         cursor = self.collection.find(query).skip(skip).limit(limit)
-        return list(cursor)
+        return self._resolve_all(list(cursor))
     
     def get_children(self, parent_id: str) -> List[dict]:
         """Get all child roles of a parent role."""
-        return list(self.collection.find({"super_roles": parent_id}))
+        return self._resolve_all(list(self.collection.find({"super_roles": parent_id})))
     
     def get_tree(self) -> List[dict]:
         """Get all roles organized as a tree structure using MongoDB aggregation."""
@@ -66,9 +103,11 @@ class CRUDRole:
             return []
         
         # Create lookup dict
+        stored_formats = self.stored_year_formats()
         roles_by_id = {}
         for r in all_roles:
-            role_dict = {**r, "id": r["_id"], "children": []}
+            resolved = self._with_resolved_format(r, stored_formats)
+            role_dict = {**resolved, "id": r["_id"], "children": []}
             roles_by_id[r["_id"]] = role_dict
         
         # Build tree
@@ -131,7 +170,7 @@ class CRUDRole:
             {"$set": update_data},
             return_document=ReturnDocument.AFTER
         )
-        return result
+        return self._with_resolved_format(result, self.stored_year_formats())
     
     def delete(self, *, id: str) -> bool:
         """Delete role by ID."""

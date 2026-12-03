@@ -145,3 +145,70 @@ def test_delete_reports_result() -> None:
 
     assert crud.delete(id=".1.") is True
     assert crud.delete(id=".1.") is False
+
+
+# ---------------------------------------------------- year format inheritance
+
+
+def test_a_new_role_stores_no_format_and_inherits_from_its_parent() -> None:
+    make_role(".3.", "AETTUA", year_display_format="academic")
+
+    created = crud.create(obj_in=_new("Direção", ".3."))
+
+    assert created["year_display_format_own"] is None  # nothing of its own
+    assert created["year_display_format"] == "academic"  # inherited
+
+
+def test_a_role_can_override_the_inherited_format() -> None:
+    make_role(".3.", "AETTUA", year_display_format="academic")
+
+    created = crud.create(obj_in=_new("Mandato civil", ".3.", year_display_format="civil"))
+
+    assert created["year_display_format_own"] == "civil"
+    assert created["year_display_format"] == "civil"
+
+
+def test_reading_a_role_resolves_the_format_through_several_levels() -> None:
+    make_role(".3.", "AETTUA", year_display_format="academic")
+    make_role(".3.32.", "Direção", super_roles=".3.")
+    make_role(".3.32.38.", "Secretário", super_roles=".3.32.")
+
+    role = crud.get(".3.32.38.")
+
+    assert role["year_display_format"] == "academic"
+    assert role["year_display_format_own"] is None
+
+
+def test_the_aauav_subtree_keeps_civil_years() -> None:
+    make_role(".3.", "AETTUA", year_display_format="academic")
+    make_role(".4.", "AAUAv", year_display_format="civil")
+    make_role(".4.1.", "Direção", super_roles=".4.")
+    make_role(".4.1.2.", "Tesoureiro", super_roles=".4.1.")
+
+    assert [r["year_display_format"] for r in crud.get_multi()] == [
+        "academic",
+        "civil",
+        "civil",
+        "civil",
+    ]
+
+
+def test_children_and_tree_listings_also_report_the_resolved_format() -> None:
+    make_role(".3.", "AETTUA", year_display_format="academic")
+    make_role(".3.1.", "Direção", super_roles=".3.")
+
+    (child,) = crud.get_children(".3.")
+    (root,) = crud.get_tree()
+
+    assert child["year_display_format"] == "academic"
+    assert root["children"][0]["year_display_format"] == "academic"
+
+
+def test_clearing_the_format_makes_a_role_inherit_again() -> None:
+    make_role(".3.", "AETTUA", year_display_format="academic")
+    make_role(".3.1.", "Direção", super_roles=".3.", year_display_format="civil")
+
+    updated = crud.update(id=".3.1.", obj_in=RoleUpdate(year_display_format=None))
+
+    assert updated["year_display_format_own"] is None
+    assert updated["year_display_format"] == "academic"

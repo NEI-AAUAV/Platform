@@ -41,7 +41,8 @@ def make_role(
         "short": short,
         "super_roles": super_roles,
         "show": False,
-        "year_display_format": "civil",
+        # None means "inherit from the parent role", like a role created via the API
+        "year_display_format": None,
         "hidden": False,
         **extra,
     }

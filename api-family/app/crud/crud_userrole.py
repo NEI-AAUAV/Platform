@@ -8,6 +8,8 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from pymongo.collection import ReturnDocument
 
+from app.core.year_format import resolve_year_format
+from app.crud.crud_role import role as crud_role
 from app.db.db import UserRole as UserRoleCollection, User as UserCollection, Role as RoleCollection
 from app.schemas.userrole import UserRoleCreate, UserRoleUpdate
 
@@ -140,7 +142,17 @@ class CRUDUserRole:
             }}
         ]
         
-        result = list(self.collection.aggregate(pipeline))
+        stored_formats = crud_role.stored_year_formats()
+        result = [
+            {
+                **item,
+                # The role may store no format of its own: resolve it up the path
+                "year_display_format": resolve_year_format(
+                    item.get("role_id") or "", stored_formats
+                ),
+            }
+            for item in self.collection.aggregate(pipeline)
+        ]
         return result, total
     
     def count(
