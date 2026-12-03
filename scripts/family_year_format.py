@@ -51,6 +51,8 @@ MODE_SET = "set"
 MODE_PRUNE = "prune"
 #: Path depth of an organization root: ".4." has one segment.
 ROOT_DEPTH = 1
+#: Field carrying the value stored on the role itself; absent on an older API.
+OWN_FIELD = "year_display_format_own"
 
 #: Organization roots whose subtrees hold mandate roles.
 #: ".1." Faina, ".2." NEI, ".3." AETTUA.
@@ -184,6 +186,19 @@ def parent_of(role_id: str) -> str:
     return "." + ".".join(parts[:-1]) + "."
 
 
+def stored_format_of(role: dict) -> Optional[str]:
+    """The format stored on a role, as the API reports it.
+
+    An API that already serves this branch sends ``year_display_format_own``
+    (null when the role inherits). An older one does not send it at all, and
+    every role there carries an explicit value, so the resolved field *is* the
+    stored one. This lets the plan be read before the API is deployed.
+    """
+    if OWN_FIELD in role:
+        return role.get(OWN_FIELD)
+    return role.get("year_display_format")
+
+
 def plan_prune(
     roles: Sequence[dict], roots: Sequence[str], depth: Optional[int]
 ) -> list[Change]:
@@ -203,7 +218,7 @@ def plan_prune(
         if not is_in_scope(role_id, roots, depth):
             continue
 
-        stored = role.get("year_display_format_own")
+        stored = stored_format_of(role)
         if not stored:
             continue  # already inherits
 
@@ -235,6 +250,15 @@ def print_plan(changes: Sequence[Change]) -> None:
             f"{change.before} -> {change.after or 'inherit'}"
         )
     print(f"\n{len(changes)} role(s) to update.")
+
+
+def supports_inheriting(roles: Sequence[dict]) -> bool:
+    """Whether the API stores "no format of my own" at all.
+
+    An API serving the older schema never sends the field and rejects a null
+    value, so pruning against it would only produce HTTP 422s.
+    """
+    return any(OWN_FIELD in role for role in roles)
 
 
 def apply_changes(api: FamilyApi, changes: Sequence[Change]) -> None:
@@ -332,6 +356,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not args.apply:
         print("dry run - nothing was written. Re-run with --apply to write the format.")
         return 0
+
+    if args.mode == MODE_PRUNE and not supports_inheriting(roles):
+        print(
+            f"error: this API does not report '{OWN_FIELD}', so it still requires a "
+            "format on every role and would reject a null one. Deploy the API that "
+            "makes the field nullable first.",
+            file=sys.stderr,
+        )
+        return 1
 
     try:
         apply_changes(api, changes)
