@@ -3,8 +3,12 @@ Role schemas for Family Tree API.
 Roles represent positions in organizations (Faina, NEI, AETTUA, AAUAv).
 """
 
-from typing import Optional, List
+from typing import Literal, Optional, List
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+
+from app.core.year_format import YEAR_FORMAT_CIVIL
+
+YearFormat = Literal["civil", "academic"]
 
 
 class RoleBase(BaseModel):
@@ -14,7 +18,14 @@ class RoleBase(BaseModel):
     female_name: Optional[str] = Field(None, max_length=100, description="Female variant of the name")
     super_roles: str = Field("", description="Parent role path (e.g., '.1.' for Faina)")
     show: bool = Field(False, description="Show in main role list")
-    year_display_format: str = Field("civil", description="Year display format: 'civil' (2023) or 'academic' (23/24)")
+    year_display_format: Optional[YearFormat] = Field(
+        None,
+        description=(
+            "Year display format: 'civil' (2023) or 'academic' (23/24). "
+            "Null means the format is inherited from the nearest ancestor role "
+            "that defines one, falling back to 'civil' at the root."
+        ),
+    )
     icon: Optional[str] = Field(None, description="Icon URL or path")
     hidden: bool = Field(False, description="Hide from public visualizations (Tree/Table)")
 
@@ -31,13 +42,25 @@ class RoleUpdate(BaseModel):
     female_name: Optional[str] = Field(None, max_length=100)
     super_roles: Optional[str] = None
     show: Optional[bool] = None
-    year_display_format: Optional[str] = None
+    year_display_format: Optional[YearFormat] = None
     icon: Optional[str] = None
     hidden: Optional[bool] = None
 
 
 class RoleInDB(RoleBase):
-    """Schema for role response from database."""
+    """Schema for role response from database.
+
+    ``year_display_format`` is always the *resolved* format, so clients never
+    have to walk the hierarchy themselves. ``year_display_format_own`` carries
+    the value stored on this role (null when it inherits) and is what the admin
+    UI edits.
+    """
+    year_display_format: YearFormat = Field(
+        YEAR_FORMAT_CIVIL, description="Resolved year display format"
+    )
+    year_display_format_own: Optional[YearFormat] = Field(
+        None, description="Format stored on this role; null means inherit from the parent"
+    )
     id: str = Field(
         ...,
         validation_alias=AliasChoices('_id', 'id'), serialization_alias='id',

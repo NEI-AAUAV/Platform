@@ -131,3 +131,31 @@ def test_cannot_delete_role_with_children(auth_client: TestClient) -> None:
 )
 def test_all_role_endpoints_require_authentication(client: TestClient, method, path, body) -> None:
     assert client.request(method, f"{BASE}{path}", json=body).status_code == 401
+
+
+def test_role_responses_carry_the_resolved_and_the_stored_format(
+    auth_client: TestClient,
+) -> None:
+    make_role(".3.", "AETTUA", year_display_format="academic")
+    make_role(".3.32.", "Direção", super_roles=".3.")
+
+    child = auth_client.get(f"{BASE}/.3.32.").json()
+
+    assert child["year_display_format"] == "academic"  # unchanged contract
+    assert child["year_display_format_own"] is None  # inherits
+
+
+def test_a_role_created_without_a_format_inherits_it(auth_client: TestClient) -> None:
+    make_role(".3.", "AETTUA", year_display_format="academic")
+
+    created = auth_client.post(f"{BASE}/", json={"name": "Direção", "super_roles": ".3."})
+
+    assert created.status_code == 201
+    assert created.json()["year_display_format"] == "academic"
+    assert created.json()["year_display_format_own"] is None
+
+
+def test_an_invalid_format_is_rejected(auth_client: TestClient) -> None:
+    assert auth_client.post(
+        f"{BASE}/", json={"name": "X", "year_display_format": "lunar"}
+    ).status_code == 422

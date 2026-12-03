@@ -1,19 +1,31 @@
 #!/usr/bin/env python3
-"""Set ``year_display_format`` to ``academic`` on family roles.
+"""Maintain ``year_display_format`` on family roles.
 
 Mandates run over an academic year, but the stored ``year`` is a single
 two-digit number, so a badge reads "2022" instead of "22/23". The format is a
-per-role display setting. This script updates every existing role in the
-selected organization subtrees because descendants can have their own format.
-New roles still use the API's default format.
+per-role display setting that a role inherits from the nearest ancestor that
+defines one.
 
-Nothing is written unless ``--apply`` is passed.
+Two modes:
+
+``set`` (default)
+    Set ``academic`` on every in-scope role that does not already resolve to it.
+
+``prune``
+    Clear the value of every in-scope role that only repeats the format its
+    parent already resolves to, so the hierarchy becomes the single source of
+    truth and a later change to a root propagates down. Organization roots keep
+    their explicit value, so ``.4.`` AAUAv stays deliberately civil.
+
+Neither mode changes what any role *displays*. Nothing is written unless
+``--apply`` is passed.
 
 Usage::
 
     python scripts/family_year_format.py --token "$TOKEN"
     python scripts/family_year_format.py --token "$TOKEN" --apply
     python scripts/family_year_format.py --root .3. --depth 3 --apply
+    python scripts/family_year_format.py --mode prune --root . --token "$TOKEN"
 """
 
 from __future__ import annotations
@@ -26,7 +38,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Iterator, Optional, Sequence
+from typing import Any, Dict, Iterator, Optional, Sequence
 
 DEFAULT_BASE_URL = "https://nei.web.ua.pt"
 TOKEN_ENV_VAR = "FAMILY_API_TOKEN"
@@ -34,6 +46,11 @@ API_PREFIX = "/api/family/v1"
 PAGE_SIZE = 500
 REQUEST_TIMEOUT = 30
 ACADEMIC = "academic"
+CIVIL = "civil"
+MODE_SET = "set"
+MODE_PRUNE = "prune"
+#: Path depth of an organization root: ".4." has one segment.
+ROOT_DEPTH = 1
 
 #: Organization roots whose subtrees hold mandate roles.
 #: ".1." Faina, ".2." NEI, ".3." AETTUA.
@@ -97,7 +114,8 @@ class FamilyApi:
     def list_roles(self) -> list[dict]:
         return list(self._paginate("/role/"))
 
-    def set_year_format(self, role_id: str, year_display_format: str) -> dict:
+    def set_year_format(self, role_id: str, year_display_format: Optional[str]) -> dict:
+        """Store ``year_display_format`` on a role; ``None`` means "inherit"."""
         return self._request(
             "PUT",
             f"/role/{role_id}",
@@ -112,7 +130,7 @@ class Change:
     role_id: str
     name: str
     before: str
-    after: str
+    after: Optional[str]  # None clears the value, making the role inherit
 
 
 def depth_of(role_id: str) -> int:
@@ -134,7 +152,7 @@ def plan_changes(
     """List the in-scope roles that are not already academic."""
     changes = []
     for role in roles:
-        role_id = role.get("id") or role.get("_id") or ""
+        role_id = role_id_of(role)
         if not is_in_scope(role_id, roots, depth):
             continue
 
@@ -154,9 +172,58 @@ def plan_changes(
     return sorted(changes, key=lambda change: change.role_id)
 
 
+def role_id_of(role: dict) -> str:
+    return role.get("id") or role.get("_id") or ""
+
+
+def parent_of(role_id: str) -> str:
+    """Parent path of a role id: '.3.32.38.' -> '.3.32.'; '' for a root."""
+    parts = [part for part in role_id.split(".") if part]
+    if len(parts) <= ROOT_DEPTH:
+        return ""
+    return "." + ".".join(parts[:-1]) + "."
+
+
+def plan_prune(
+    roles: Sequence[dict], roots: Sequence[str], depth: Optional[int]
+) -> list[Change]:
+    """List in-scope roles whose stored value only repeats their parent's.
+
+    Uses the format each role already reports as resolved, so the plan never
+    changes what a role displays. Organization roots are left alone: their
+    explicit value is what the rest of the subtree inherits.
+    """
+    resolved: Dict[str, str] = {
+        role_id_of(role): role.get("year_display_format") or CIVIL for role in roles
+    }
+
+    changes = []
+    for role in roles:
+        role_id = role_id_of(role)
+        if not is_in_scope(role_id, roots, depth):
+            continue
+
+        stored = role.get("year_display_format_own")
+        if not stored:
+            continue  # already inherits
+
+        parent_id = parent_of(role_id)
+        if not parent_id:
+            continue  # a root's value is the one everything below inherits
+
+        if resolved.get(parent_id) != stored:
+            continue  # the value differs from the parent's: it is meaningful
+
+        changes.append(
+            Change(role_id=role_id, name=role.get("name") or "(sem nome)", before=stored, after=None)
+        )
+
+    return sorted(changes, key=lambda change: change.role_id)
+
+
 def print_plan(changes: Sequence[Change]) -> None:
     if not changes:
-        print("Every role in scope already uses the academic format.")
+        print("Nothing to change: every role in scope is already as intended.")
         return
 
     header = "role id"
@@ -165,7 +232,7 @@ def print_plan(changes: Sequence[Change]) -> None:
     for change in changes:
         print(
             f"{change.role_id.ljust(width)}  {change.name[:30].ljust(30)}  "
-            f"{change.before} -> {change.after}"
+            f"{change.before} -> {change.after or 'inherit'}"
         )
     print(f"\n{len(changes)} role(s) to update.")
 
@@ -173,13 +240,23 @@ def print_plan(changes: Sequence[Change]) -> None:
 def apply_changes(api: FamilyApi, changes: Sequence[Change]) -> None:
     for change in changes:
         api.set_year_format(change.role_id, change.after)
-        print(f"updated {change.role_id} ({change.name})")
+        print(f"updated {change.role_id} ({change.name}) -> {change.after or 'inherit'}")
     print(f"\n{len(changes)} role(s) updated.")
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
+    parser.add_argument(
+        "--mode",
+        choices=(MODE_SET, MODE_PRUNE),
+        default=MODE_SET,
+        help=(
+            f"'{MODE_SET}': write the academic format on in-scope roles. "
+            f"'{MODE_PRUNE}': clear values that only repeat the parent's, so the "
+            "role inherits instead (what each role displays stays the same)."
+        ),
+    )
     parser.add_argument(
         "--token",
         help=(
@@ -243,7 +320,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    changes = plan_changes(roles, roots, args.depth)
+    if args.mode == MODE_PRUNE:
+        changes = plan_prune(roles, roots, args.depth)
+    else:
+        changes = plan_changes(roles, roots, args.depth)
     print_plan(changes)
 
     if not changes:

@@ -12,6 +12,7 @@ from app.schemas.user import UserCreate, UserUpdate
 from app.services.storage import storage_client
 from app.core.config import settings
 from app.constants import INFINITY_SORT_VALUE
+from app.core.year_format import DEFAULT_YEAR_FORMAT, self_and_ancestor_paths
 from PIL import Image, ImageOps
 from io import BytesIO
 from hashlib import md5
@@ -299,7 +300,8 @@ class CRUDUser:
             
             result[path] = {
                 "short": r.get("short"), 
-                "format": r.get("year_display_format", "civil"),
+                # None means "inherit": the format is resolved when enriching
+                "format": r.get("year_display_format"),
                 "name": r.get("name"),
                 "female_name": r.get("female_name"),
                 "icon": r.get("icon"),
@@ -390,52 +392,26 @@ class CRUDUser:
         If a role doesn't have an icon, inherit from parent.
         role_id format: ".1.5.9." -> checks .1.5.9., .1.5., .1. in order
         """
-        if not role_id:
-            return None
-        
-        # Try exact match first
-        if role_id in org_map:
-            icon = org_map[role_id].get("icon")
-            if icon:  # Has own icon
-                return icon
-        
-        # Traverse up the hierarchy looking for an icon
-        # ".1.5.9." -> [".1.5.", ".1."]
-        parts = role_id.rstrip('.').split('.')
-        for i in range(len(parts) - 1, 0, -1):
-            parent_path = '.'.join(parts[:i]) + '.'
-            parent_info = org_map.get(parent_path)
-            if parent_info and parent_info.get("icon"):
-                return parent_info["icon"]
-        
+        for path in self_and_ancestor_paths(role_id):
+            role_info = org_map.get(path)
+            if role_info and role_info.get("icon"):
+                return role_info["icon"]
+
         return None
 
     def _get_inherited_format(self, role_id: str, org_map: dict) -> str:
         """
         Get year_display_format for a role_id by traversing up the hierarchy.
-        If a role doesn't define format, inherit from parent.
+        A role that stores no format inherits from the nearest ancestor that does.
         role_id format: ".2.14." -> checks .2.14., .2. in order
         Returns: 'civil' or 'academic'
         """
-        if not role_id:
-            return "civil"
-        
-        # Try exact match first
-        if role_id in org_map:
-            fmt = org_map[role_id].get("format")
-            if fmt:  # Has own format defined
-                return fmt
-        
-        # Traverse up the hierarchy looking for format
-        # ".2.14." -> [".2."]
-        parts = role_id.rstrip('.').split('.')
-        for i in range(len(parts) - 1, 0, -1):
-            parent_path = '.'.join(parts[:i]) + '.'
-            parent_info = org_map.get(parent_path)
-            if parent_info and parent_info.get("format"):
-                return parent_info["format"]
-        
-        return "civil"
+        for path in self_and_ancestor_paths(role_id):
+            role_info = org_map.get(path)
+            if role_info and role_info.get("format"):
+                return role_info["format"]
+
+        return DEFAULT_YEAR_FORMAT
 
     def _normalize_role_key(self, role_id: str, org_map: dict) -> str:
         """Normalize role_id to match org_map keys (handles trailing dot mismatch)."""
@@ -488,7 +464,7 @@ class CRUDUser:
             role["hidden"] = self._get_inherited_hidden(effective_id, org_map)
             role["parent_org_name"] = self._get_immediate_parent_name(effective_id, org_map)
         else:
-            role["year_display_format"] = "civil"
+            role["year_display_format"] = DEFAULT_YEAR_FORMAT
             role["icon"] = None
             role["hidden"] = False
             role["parent_org_name"] = None

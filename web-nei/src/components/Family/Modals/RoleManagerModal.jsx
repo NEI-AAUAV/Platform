@@ -19,6 +19,35 @@ const getModalTitle = (isNew, formData, selectedNode) => {
     return selectedNode?.name || "Selecione uma Insígnia";
 };
 
+// A role stores no format when it inherits one; "" is how the form spells that.
+const INHERIT = "";
+
+const YEAR_FORMAT_LABELS = {
+    civil: "Ano Civil (ex: 2023)",
+    academic: "Ano Letivo (ex: 23/24)",
+};
+
+const findRoleById = (nodes, id) => {
+    for (const node of nodes || []) {
+        if (node.id === id) return node;
+        const found = findRoleById(node.children, id);
+        if (found) return found;
+    }
+    return null;
+};
+
+/**
+ * Format a role would inherit if it stored none: the parent's resolved format,
+ * falling back to the civil year at the root.
+ */
+const inheritedYearFormat = (tree, superRoles) =>
+    (superRoles && findRoleById(tree, superRoles)?.year_display_format) || "civil";
+
+const inheritOptionLabel = (tree, superRoles) => {
+    const label = YEAR_FORMAT_LABELS[inheritedYearFormat(tree, superRoles)];
+    return superRoles ? `Herdar do pai (${label})` : `Herdar (${label})`;
+};
+
 const EmptyState = () => (
     <div className="flex h-full flex-col items-center justify-center text-base-content/30 text-center">
         <MaterialSymbol icon="badge" size={48} className="mb-2 opacity-50" />
@@ -250,6 +279,7 @@ RoleTree.propTypes = {
         show: PropTypes.bool,
         super_roles: PropTypes.string,
         year_display_format: PropTypes.string,
+        year_display_format_own: PropTypes.string,
         hidden: PropTypes.bool,
         children: PropTypes.array,
     })),
@@ -257,6 +287,7 @@ RoleTree.propTypes = {
     selectedNode: PropTypes.shape({
         id: PropTypes.string,
         year_display_format: PropTypes.string,
+        year_display_format_own: PropTypes.string,
         icon: PropTypes.string,
         children: PropTypes.array,
     }),
@@ -290,7 +321,7 @@ export default function RoleManagerModal({ isOpen, onClose }) {
         female_name: "",
         show: false,
         super_roles: "",
-        year_display_format: "civil"
+        year_display_format: INHERIT
     });
     const [isNew, setIsNew] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -378,7 +409,7 @@ export default function RoleManagerModal({ isOpen, onClose }) {
             female_name: node.female_name || "",
             show: node.show || false,
             super_roles: node.super_roles || "",
-            year_display_format: node.year_display_format || "civil",
+            year_display_format: node.year_display_format_own || INHERIT,
             icon: node.icon || "",
             hidden: node.hidden || false
         });
@@ -407,7 +438,7 @@ export default function RoleManagerModal({ isOpen, onClose }) {
             female_name: "",
             show: true,
             super_roles: "", // Root
-            year_display_format: "civil",
+            year_display_format: INHERIT,
             icon: "",
             hidden: false
         });
@@ -424,7 +455,7 @@ export default function RoleManagerModal({ isOpen, onClose }) {
             female_name: "",
             show: true,
             super_roles: parentId,
-            year_display_format: selectedNode.year_display_format || "civil",
+            year_display_format: INHERIT, // inherit from the parent by default
             icon: "",
             hidden: false
         });
@@ -433,19 +464,24 @@ export default function RoleManagerModal({ isOpen, onClose }) {
     const handleSave = async (e) => {
         e.preventDefault();
         setSubmitting(true);
+        // The API stores null for "inherit from the parent"
+        const payload = {
+            ...formData,
+            year_display_format: formData.year_display_format || null,
+        };
         try {
             if (isNew) {
-                await FamilyService.createRole(formData);
+                await FamilyService.createRole(payload);
             } else {
                 if (!selectedNode) return;
-                await FamilyService.updateRole(selectedNode.id, formData);
+                await FamilyService.updateRole(selectedNode.id, payload);
             }
             await loadTree();
             // Reset form if new, or keep editing if update? 
             if (isNew) {
                 // Maybe select the new node? Complex to find.
                 // Just reset to empty.
-                setFormData({ name: "", short: "", female_name: "", show: false, super_roles: "", year_display_format: "civil", icon: "", hidden: false });
+                setFormData({ name: "", short: "", female_name: "", show: false, super_roles: "", year_display_format: INHERIT, icon: "", hidden: false });
                 setIsNew(false);
                 setSelectedNode(null);
             }
@@ -687,8 +723,11 @@ export default function RoleManagerModal({ isOpen, onClose }) {
                                                             value={formData.year_display_format}
                                                             onChange={e => setFormData({ ...formData, year_display_format: e.target.value })}
                                                         >
-                                                            <option value="civil">Ano Civil (ex: 2023)</option>
-                                                            <option value="academic">Ano Letivo (ex: 23/24)</option>
+                                                            <option value={INHERIT}>
+                                                                {inheritOptionLabel(roleTree, formData.super_roles)}
+                                                            </option>
+                                                            <option value="civil">{YEAR_FORMAT_LABELS.civil}</option>
+                                                            <option value="academic">{YEAR_FORMAT_LABELS.academic}</option>
                                                         </select>
                                                     </div>
                                                 </div>

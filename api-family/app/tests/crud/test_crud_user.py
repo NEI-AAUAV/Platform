@@ -284,6 +284,35 @@ def test_own_icon_and_hidden_flag_are_not_inherited_from_parent(org) -> None:
     assert role["org_name"] == "NEI"
 
 
+def test_year_format_is_inherited_through_several_levels() -> None:
+    make_role(".3.", "AETTUA", short="AET", year_display_format="academic")
+    make_role(".3.32.", "Direção", super_roles=".3.")
+    make_role(".3.32.38.", "Secretário", super_roles=".3.32.")
+    make_user(1, "A")
+    make_user_role(1, ".3.32.38.", 22)
+
+    assert _roles_of(1)[0]["year_display_format"] == "academic"
+
+
+def test_a_role_with_its_own_format_overrides_the_inherited_one() -> None:
+    make_role(".3.", "AETTUA", short="AET", year_display_format="academic")
+    make_role(".3.9.", "Mandato civil", super_roles=".3.", year_display_format="civil")
+    make_user(1, "A")
+    make_user_role(1, ".3.9.", 22)
+
+    assert _roles_of(1)[0]["year_display_format"] == "civil"
+
+
+def test_roles_under_the_civil_aauav_root_keep_civil_years() -> None:
+    make_role(".4.", "AAUAv", short="AAUAV", year_display_format="civil")
+    make_role(".4.1.", "Direção", super_roles=".4.")
+    make_role(".4.1.2.", "Tesoureiro", super_roles=".4.1.")
+    make_user(1, "A")
+    make_user_role(1, ".4.1.2.", 22)
+
+    assert _roles_of(1)[0]["year_display_format"] == "civil"
+
+
 def test_hidden_is_not_inherited_by_children() -> None:
     make_role(".1.", "Parent", hidden=True, short="P")
     make_role(".1.1.", "Child", super_roles=".1.")
