@@ -1,8 +1,12 @@
 """Course endpoints: lifecycle, conflicts and access control."""
 
+from unittest.mock import patch
+
 import pytest
 from fastapi.testclient import TestClient
+from pymongo.errors import DuplicateKeyError
 
+from app.api.v1 import course as course_api
 from app.core.config import settings
 from app.tests.factories import make_course
 
@@ -39,6 +43,28 @@ def test_create_after_seeded_courses_without_counter_succeeds(auth_client: TestC
     assert r.status_code == 201
     assert r.json()["id"] == 3
     assert r.json()["short"] == "LPSI"
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected_status", "expected_fragment"),
+    [
+        (DuplicateKeyError("dup", details={"keyPattern": {"short": 1}}), 409, "LEI"),
+        (DuplicateKeyError("dup", details={"keyPattern": {"_id": 1}}), 500, "course ID"),
+        (DuplicateKeyError("E11000 duplicate key on short"), 409, "LEI"),
+    ],
+    ids=["short-key-pattern", "id-key-pattern", "fallback-message"],
+)
+def test_create_duplicate_key_error_branches(
+    auth_client: TestClient,
+    exc: DuplicateKeyError,
+    expected_status: int,
+    expected_fragment: str,
+) -> None:
+    with patch.object(course_api.crud_course, "create", side_effect=exc):
+        r = auth_client.post(f"{BASE}/", json=BODY)
+
+    assert r.status_code == expected_status
+    assert expected_fragment in r.json()["detail"]
 
 
 @pytest.mark.parametrize(
