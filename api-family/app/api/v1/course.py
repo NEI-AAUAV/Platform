@@ -53,6 +53,15 @@ def get_course(
     return course
 
 
+def _is_short_duplicate_error(exc: DuplicateKeyError) -> bool:
+    """Return True if DuplicateKeyError was caused by the unique `short` index."""
+    details = exc.details or {}
+    key_pattern = details.get("keyPattern")
+    if isinstance(key_pattern, dict):
+        return "short" in key_pattern
+    return "short" in str(exc)
+
+
 @router.post("/", status_code=201, response_model=CourseInDB, responses={409: {"description": "Conflict with existing resource"}})
 def create_course(
     course_in: CourseCreate,
@@ -72,10 +81,15 @@ def create_course(
     
     try:
         return crud_course.create(obj_in=course_in)
-    except DuplicateKeyError:
+    except DuplicateKeyError as exc:
+        if _is_short_duplicate_error(exc):
+            raise HTTPException(
+                status_code=409, 
+                detail=f"Course with short code '{course_in.short}' already exists"
+            )
         raise HTTPException(
-            status_code=409, 
-            detail=f"Course with short code '{course_in.short}' already exists"
+            status_code=500,
+            detail="Failed to allocate unique course ID",
         )
 
 

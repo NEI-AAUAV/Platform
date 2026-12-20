@@ -57,7 +57,15 @@ class CRUDCourse:
         return self.collection.count_documents(query or {})
     
     def _get_next_id(self) -> int:
-        """Get next ID using atomic counter (thread-safe)."""
+        """Get next ID using atomic counter (thread-safe), synced with existing max _id."""
+        max_doc = self.collection.find_one(sort=[("_id", -1)], projection={"_id": 1})
+        max_id = max_doc["_id"] if max_doc and isinstance(max_doc.get("_id"), int) else 0
+
+        Counter.find_one_and_update(
+            {"_id": "course_id"},
+            {"$max": {"seq": max_id}},
+            upsert=True,
+        )
         result = Counter.find_one_and_update(
             {"_id": "course_id"},
             {"$inc": {"seq": 1}},

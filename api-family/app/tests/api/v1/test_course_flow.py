@@ -27,6 +27,20 @@ def test_duplicate_short_is_409(auth_client: TestClient) -> None:
     assert "LEI" in r.json()["detail"]
 
 
+def test_create_after_seeded_courses_without_counter_succeeds(auth_client: TestClient) -> None:
+    make_course(1, "LEI")
+    make_course(2, "MEI")
+
+    r = auth_client.post(
+        f"{BASE}/",
+        json={"short": "LPSI", "name": "Licenciatura em Psicologia", "degree": "Licenciatura"},
+    )
+
+    assert r.status_code == 201
+    assert r.json()["id"] == 3
+    assert r.json()["short"] == "LPSI"
+
+
 @pytest.mark.parametrize(
     "patch",
     [
