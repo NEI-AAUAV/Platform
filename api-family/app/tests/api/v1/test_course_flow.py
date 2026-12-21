@@ -157,13 +157,20 @@ def test_delete_then_404(auth_client: TestClient) -> None:
 @pytest.mark.parametrize(
     "method,path,body",
     [
-        ("get", "/", None), ("get", "/1", None), ("post", "/", BODY),
+        ("post", "/", BODY),
         ("put", "/1", {"name": "x"}), ("delete", "/1", None),
     ],
 )
-def test_all_course_endpoints_require_authentication(
+def test_course_write_endpoints_require_authentication(
     client: TestClient, method, path, body
 ) -> None:
     r = client.request(method, f"{BASE}{path}", json=body)
 
     assert r.status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/", "/1"])
+def test_course_read_endpoints_are_public(client: TestClient, path) -> None:
+    r = client.get(f"{BASE}{path}")
+
+    assert r.status_code != 401

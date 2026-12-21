@@ -82,3 +82,15 @@ class TestCourseValidation:
         """Test that deleting a course requires authentication."""
         response = client.delete("/api/family/v1/course/1")
         assert response.status_code == 401
+
+
+class TestCoursePublicRead:
+    """Reading courses must not require a manager scope."""
+
+    def test_list_courses_without_auth(self, client: TestClient):
+        response = client.get("/api/family/v1/course/")
+        assert response.status_code == 200
+
+    def test_get_course_without_auth_returns_404_not_401(self, client: TestClient):
+        response = client.get("/api/family/v1/course/999999")
+        assert response.status_code == 404

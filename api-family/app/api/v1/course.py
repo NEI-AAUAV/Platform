@@ -21,10 +21,10 @@ def list_courses(
     limit: int = Query(default=100, ge=1, le=1000),
     degree: Optional[str] = Query(default=None, description="Filter by degree (Licenciatura, Mestrado, Programa Doutoral)"),
     show_only: bool = Query(default=False, description="Only return courses with show=true"),
-    _=Security(auth.verify_scopes, scopes=[auth.ScopeEnum.MANAGER_FAMILY]),
 ):
     """
-    List all courses with optional filtering.
+    List all courses with optional filtering. Public read, like the family tree,
+    so any user can see the course of a family member.
     
     - **degree**: Filter by degree type
     - **show_only**: Only return courses marked for display
@@ -42,11 +42,8 @@ def list_courses(
 
 
 @router.get("/{course_id}", status_code=200, response_model=CourseInDB, responses={404: {"description": "Resource not found"}})
-def get_course(
-    course_id: int,
-    _=Security(auth.verify_scopes, scopes=[auth.ScopeEnum.MANAGER_FAMILY]),
-):
-    """Get a specific course by ID."""
+def get_course(course_id: int):
+    """Get a specific course by ID. Public read."""
     course = crud_course.get(course_id)
     if not course:
         raise HTTPException(status_code=404, detail=f"Course {course_id} not found")
