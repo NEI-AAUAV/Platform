@@ -56,6 +56,8 @@ services:
       POSTGRES_PASSWORD: postgres
       JWT_SECRET_KEY_PATH: /jwt.key
       JWT_PUBLIC_KEY_PATH: /jwt.key.pub
+      # Shared with api_tacaua; empty keeps /ws/broadcast closed
+      INTERNAL_BROADCAST_TOKEN: ${INTERNAL_BROADCAST_TOKEN:-}
       ENABLED_EXTENSIONS: ${ENABLED_EXTENSIONS:-} # Comma-separated list of enabled extensions (empty = no extensions)
       # OIDC/Authentik Configuration
       OIDC_ENABLED: ${OIDC_ENABLED:-false}
@@ -96,6 +98,7 @@ services:
   #     - 8001:8001
   #   environment:
   #     API_NEI_SERVER: api_nei
+  #     INTERNAL_BROADCAST_TOKEN: ${INTERNAL_BROADCAST_TOKEN}
   #     POSTGRES_SERVER: db_pg
   #     POSTGRES_PASSWORD: postgres
   #     PUBLIC_KEY: /jwt.key.pub

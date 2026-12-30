@@ -1,8 +1,12 @@
-from fastapi import Body, WebSocket, APIRouter, WebSocketDisconnect
+import secrets
+
+from fastapi import Body, Depends, Header, HTTPException, WebSocket, APIRouter, WebSocketDisconnect, status
 from typing import Annotated, Any, Dict, List
 from enum import Enum
 import json
 from loguru import logger
+
+from app.core.config import settings
 
 router = APIRouter()
 
@@ -107,7 +111,24 @@ async def websocket_endpoint(websocket: WebSocket):
         manager.disconnect(websocket)
 
 
-@router.post("/ws/broadcast", status_code=200)
+def verify_internal_caller(x_internal_token: Annotated[str, Header()] = "") -> None:
+    """Only services that share INTERNAL_BROADCAST_TOKEN may broadcast.
+
+    Closed when no token is configured, so it never depends on the proxy.
+    """
+    expected = settings.INTERNAL_BROADCAST_TOKEN
+    if not expected or not secrets.compare_digest(
+        x_internal_token.encode(), expected.encode()
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not enough permissions")
+
+
+@router.post(
+    "/ws/broadcast",
+    status_code=200,
+    dependencies=[Depends(verify_internal_caller)],
+    responses={403: {"description": "Not enough permissions"}},
+)
 async def websocket_broadcast(*, data_in: Annotated[dict, Body()]):
     logger.info(data_in)
     await manager.broadcast(connection_type=ConnectionType.GENERAL, message=data_in)
