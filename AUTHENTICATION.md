@@ -32,7 +32,7 @@ The session is **absolute, not sliding**: `expires_at` is set once when the sess
 2. Backend builds the authorization URL from Authentik's discovery document and redirects, with PKCE (S256), `state`, and `nonce`. State and PKCE verifier live in a signed, HttpOnly, 10-minute cookie.
 3. User authenticates with Authentik; Authentik redirects back to `/auth/oidc/callback`.
 4. Backend verifies `state`, exchanges the code, calls `/userinfo`, and fully validates the ID token — signature against JWKS, plus `iss`, `aud`, `exp`, `nonce`, and a `sub` cross-check against the userinfo response.
-5. `get_or_create_user_from_oidc` upserts the user and **re-reads scopes from Authentik claims on every login**.
+5. `get_or_create_user_from_oidc` upserts the user and **re-reads scopes from Authentik claims on every login**. An existing account with the same email is linked the first time: its earlier sessions end and its password stops working, because somebody else may have registered it.
 6. Backend mints the platform token pair and redirects to `/auth/oidc/return#token=...`, with the refresh cookie attached.
 7. Frontend reads the token from the URL **fragment** (never the query string — fragments are not sent to servers, logged, or leaked via `Referer`), stores it in memory, and clears it from history.
 
@@ -109,7 +109,7 @@ Changes made directly in the platform database propagate on the next refresh (�
 
 - **Deprovisioning latency is up to 24 hours.** Disabling a user in Authentik does not end their existing platform session. This is the inherent cost of not using the IdP's tokens. The intended fix is a background reconciliation job sweeping `device_login` against Authentik's admin API — Ofelia already runs a nightly `cleanup-logins.sql` against this table, so it is a sibling job, not new infrastructure. It must **not** live in the `/auth/refresh` path, which would couple every session renewal to Authentik's availability.
 - **Access tokens cannot be revoked** before their 1-hour expiry. Validation is signature-only; there is no denylist.
-- **Password login still exists** (`/auth/login`) and issues identical sessions, bypassing Authentik's MFA and policies. It is not usable by OIDC-created accounts — they have a `NULL` password hash — but it remains available to any legacy account that still has one. Retiring it completes the migration.
+- **Password login still exists** (`/auth/login`), bypassing Authentik's MFA and policies. It only works for legacy accounts with a confirmed email that were never linked to Authentik. Retiring it completes the migration.
 
 ## When to reconsider this architecture
 
