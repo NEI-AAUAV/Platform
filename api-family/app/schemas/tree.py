@@ -38,7 +38,8 @@ class UserTreeNode(BaseModel):
     sex: Optional[str] = None
     start_year: Optional[int] = None
     end_year: Optional[int] = None
-    nmec: Optional[int] = None
+    # The tree is public: never add the student number (nmec) here
+    highlighted: bool = False
     course_id: Optional[int] = None
     patrao_id: Optional[int] = None
     user_roles: List[UserRole] = Field(default_factory=list)

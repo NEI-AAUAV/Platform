@@ -12,7 +12,7 @@ from app.exception import ImageStorageError
 from app.schemas.user import UserCreate, UserUpdate
 from app.services.storage import storage_client
 from app.core.config import settings
-from app.constants import INFINITY_SORT_VALUE
+from app.constants import HIGHLIGHTED_NMEC, INFINITY_SORT_VALUE
 from app.core.year_format import DEFAULT_YEAR_FORMAT, self_and_ancestor_paths
 from PIL import Image, ImageOps
 from io import BytesIO
@@ -529,7 +529,7 @@ class CRUDUser:
                 "sex": 1,
                 "start_year": 1,
                 "end_year": 1,
-                "nmec": 1,
+                "highlighted": {"$eq": ["$nmec", HIGHLIGHTED_NMEC]},
                 "course_id": 1,
                 "patrao_id": 1,
                 "user_roles": 1  # Already enriched with hidden, role_name, etc.

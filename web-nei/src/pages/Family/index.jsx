@@ -57,24 +57,17 @@ export function Component() {
   }, [maxYear, year]);
 
   // Handle node edit request from Tree
-  const handleNodeEdit = (nodeData) => {
+  // The public tree leaves out private fields, so the form gets the full record.
+  // Without it the form stays closed: saving would erase the missing fields.
+  const handleNodeEdit = async (nodeData) => {
     if (!editMode || !canEdit) return;
-    // Map D3 node data to UserForm format
-    const userForForm = {
-      id: nodeData.id,
-      name: nodeData.name,
-      sex: nodeData.sex,
-      start_year: nodeData.start_year,
-      end_year: nodeData.end_year,
-      faina_name: nodeData.faina_name,
-      nmec: nodeData.nmec,
-      patrao_id: nodeData.parent,
-      course_id: nodeData.course_id,
-      image: nodeData.image,
-      user_roles: nodeData.user_roles || nodeData.organizations || [],
-    };
-    setEditingUser(userForForm);
-    setIsFormOpen(true);
+    try {
+      setEditingUser(await FamilyService.getUserById(nodeData.id));
+      setIsFormOpen(true);
+    } catch (err) {
+      console.error("Failed to load user:", err);
+      alert("Erro ao abrir membro: " + getErrorMessage(err, "Erro desconhecido"));
+    }
   };
 
   const handleSave = () => {

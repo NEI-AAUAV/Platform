@@ -32,6 +32,19 @@ describe('Family/utils.js', () => {
         });
     });
 
+    describe('flattenTree and the highlight', () => {
+        it('keeps the highlight and drops the student number', () => {
+            const [, first, second] = flattenTree([
+                { id: 1, name: 'A', highlighted: true, nmec: 111222 },
+                { id: 2, name: 'B', highlighted: false },
+            ]);
+
+            expect(first.highlighted).toBe(true);
+            expect(second.highlighted).toBe(false);
+            expect(first).not.toHaveProperty('nmec');
+        });
+    });
+
     describe('wouldCreateCycle', () => {
         const users = [
             { id: 1, name: 'Root' },

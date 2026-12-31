@@ -474,7 +474,7 @@ export function buildTree(users, options = {}) {
     .attr("r", 12);
 
   const nodesHeartBorder = nodes
-    .filter((d) => d.data.nmec === 76368)
+    .filter((d) => d.data.highlighted)
     .insert("circle")
     .attr("r", 24)
     .style("filter", `brightness(1.3)`)
@@ -675,7 +675,6 @@ export function buildTree(users, options = {}) {
   groups.each((node) =>
     searchData.push({
       id: node.id,
-      nmec: node.data.nmec,
       name: node.data.name,
       color: colors[node.data.start_year % colors.length],
       x: node.x,
