@@ -36,7 +36,7 @@ export function flattenTree(tree) {
             sex: node.sex,
             start_year: node.start_year,
             end_year: node.end_year,
-            nmec: node.nmec,
+            highlighted: node.highlighted ?? false,
             course_id: node.course_id,
             image: node.image || null,
             // Map user_roles to organizations format expected by D3
@@ -245,7 +245,7 @@ export const UserShape = PropTypes.shape({
     sex: PropTypes.oneOf(['M', 'F']),
     start_year: PropTypes.number,
     faina_name: PropTypes.string,
-    nmec: PropTypes.number,
+    highlighted: PropTypes.bool,
     image: PropTypes.string,
     organizations: PropTypes.array,
 });
