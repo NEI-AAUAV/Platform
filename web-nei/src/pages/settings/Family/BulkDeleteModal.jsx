@@ -200,7 +200,7 @@ const BulkDeleteModal = ({
                                 ))}
                             </ul>
                             <p className="mt-1 text-xs">
-                                Os pedaços ficarão órfãos (sem patrão).
+                                Quem tem pedaços não é eliminado. Escolhe primeiro outro patrão para eles.
                             </p>
                         </div>
                     </div>

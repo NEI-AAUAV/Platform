@@ -135,7 +135,7 @@ def delete_role(
     """
     Delete a role. Requires MANAGER_FAMILY scope.
     
-    Cannot delete roles that have children.
+    Cannot delete roles that have children or that users still hold.
     """
     if not crud_role.exists(id):
         raise HTTPException(status_code=404, detail=f"Role with id {id} not found")
@@ -148,5 +148,12 @@ def delete_role(
             detail=f"Cannot delete role with {len(children)} child roles"
         )
     
+    members = crud_role.count_members(id)
+    if members:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Há {members} membro(s) com esta insígnia. Remove-a deles primeiro.",
+        )
+
     crud_role.delete(id=id)
     return None

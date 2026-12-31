@@ -89,7 +89,7 @@ describe("BulkEditModal", () => {
     expect(screen.getByLabelText("Ano do mandato")).toHaveValue(THIS_YEAR);
   });
 
-  it("sets the same course on every member keeping their other fields", async () => {
+  it("sets the same course on every member without sending their other fields", async () => {
     setup();
     await userEvent.click(screen.getByRole("button", { name: /definir curso/i }));
     expect(apply()).toBeDisabled();
@@ -98,8 +98,8 @@ describe("BulkEditModal", () => {
     await userEvent.click(apply());
 
     await waitFor(() => expect(svc.updateUser).toHaveBeenCalledTimes(2));
-    expect(svc.updateUser).toHaveBeenCalledWith(1, { ...USERS[0], course_id: 7 });
-    expect(svc.updateUser).toHaveBeenCalledWith(2, { ...USERS[1], course_id: 7 });
+    expect(svc.updateUser).toHaveBeenCalledWith(1, { course_id: 7 });
+    expect(svc.updateUser).toHaveBeenCalledWith(2, { course_id: 7 });
     expect(svc.assignRole).not.toHaveBeenCalled();
   });
 
@@ -121,7 +121,7 @@ describe("BulkEditModal", () => {
     await userEvent.click(apply());
 
     await waitFor(() => expect(svc.updateUser).toHaveBeenCalledTimes(2));
-    expect(svc.updateUser).toHaveBeenCalledWith(1, { ...USERS[0], start_year: 21 });
+    expect(svc.updateUser).toHaveBeenCalledWith(1, { start_year: 21 });
     expect(screen.getByText(/alterar a cor do membro/i)).toBeInTheDocument();
   });
 

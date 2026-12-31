@@ -2,10 +2,15 @@
 CRUD operations for Role collection.
 """
 
+import re
 from typing import Dict, Optional, List
 
 from app.core.year_format import resolve_year_format
-from app.db.db import Role as RoleCollection
+from app.db.db import (
+    Role as RoleCollection,
+    User as UserCollection,
+    UserRole as UserRoleCollection,
+)
 from app.schemas.role import RoleCreate, RoleUpdate
 
 
@@ -129,28 +134,33 @@ class CRUDRole:
         """Count roles matching query."""
         return self.collection.count_documents(query or {})
     
+    def _next_id(self, parent: str) -> str:
+        """Next path under ``parent`` (empty for the top level).
+
+        Counts the paths in user_roles too: entries left by roles deleted in the
+        past would otherwise show up as the new role.
+        """
+        prefix = parent or "."
+        siblings = self.collection.find({"super_roles": parent}, {"_id": 1})
+        held = UserRoleCollection.distinct(
+            "role_id", {"role_id": {"$regex": f"^{re.escape(prefix)}\\d"}}
+        )
+        numbers = [
+            # A role moved to another parent keeps its old path, so read the end of it
+            *(int(role["_id"].rstrip(".").split(".")[-1]) for role in siblings),
+            *(int(path[len(prefix):].split(".")[0]) for path in held),
+        ]
+        return f"{prefix}{max(numbers, default=0) + 1}."
+
+    def count_members(self, id: str) -> int:
+        """Number of existing users that hold a role, in any year."""
+        user_ids = UserRoleCollection.distinct("user_id", {"role_id": id})
+        return UserCollection.count_documents({"_id": {"$in": user_ids}})
+
     def create(self, *, obj_in: RoleCreate) -> dict:
         """Create new role."""
-        # Generate next ID based on parent
-        if obj_in.super_roles:
-            # Find max ID under this parent
-            siblings = list(self.collection.find({"super_roles": obj_in.super_roles}))
-            if siblings:
-                max_num = max(int(s["_id"].rstrip('.').split('.')[-1]) for s in siblings)
-                next_num = max_num + 1
-            else:
-                next_num = 1
-            new_id = f"{obj_in.super_roles}{next_num}."
-        else:
-            # Root level
-            roots = list(self.collection.find({"super_roles": ""}))
-            if roots:
-                max_num = max(int(r["_id"].strip('.')) for r in roots)
-                next_num = max_num + 1
-            else:
-                next_num = 1
-            new_id = f".{next_num}."
-        
+        new_id = self._next_id(obj_in.super_roles)
+
         doc = obj_in.model_dump()
         doc["_id"] = new_id
         
@@ -173,8 +183,9 @@ class CRUDRole:
         return self._with_resolved_format(result, self.stored_year_formats())
     
     def delete(self, *, id: str) -> bool:
-        """Delete role by ID."""
+        """Delete role by ID, with any entries left by users who no longer exist."""
         result = self.collection.delete_one({"_id": id})
+        UserRoleCollection.delete_many({"role_id": id})
         return result.deleted_count > 0
     
     def exists(self, id: str) -> bool:

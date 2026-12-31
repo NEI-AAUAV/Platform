@@ -13,6 +13,7 @@ from app.schemas.user import (
     UserCreate, UserUpdate, UserInDB, UserList,
     UserBulkCreate, BulkCreateError, BulkCreateResponse
 )
+from app.exception import ImageStorageError
 from app.constants import DEFAULT_SKIP, DEFAULT_LIMIT, MAX_LIMIT, DEFAULT_SORT_FIELD, DEFAULT_SORT_ORDER
 
 
@@ -134,14 +135,18 @@ async def update_user_image(
     if remove and image is not None:
         raise HTTPException(status_code=400, detail="Choose image or remove, not both")
 
-    if remove:
-        image_bytes = None
-    elif image is not None:
-        image_bytes = await image.read()
-    else:
-        image_bytes = None
+    if not remove and image is None:
+        raise HTTPException(status_code=400, detail="Choose an image or remove the current one")
 
-    updated = crud_user.update_image(id, image_bytes)
+    image_bytes = None if remove else await image.read()
+
+    try:
+        updated = crud_user.update_image(id, image_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except ImageStorageError:
+        logger.exception("Could not store the photo of user %s", id)
+        raise HTTPException(status_code=503, detail="Não foi possível guardar a foto. Tenta mais tarde.")
     if not updated:
         raise HTTPException(status_code=404, detail=f"User with id {id} not found")
     return updated
@@ -444,10 +449,9 @@ def delete_user(
     _=Security(auth.verify_scopes, scopes=[auth.ScopeEnum.MANAGER_FAMILY]),
 ):
     """
-    Delete a user. Requires MANAGER_FAMILY scope.
+    Delete a user and the roles they held. Requires MANAGER_FAMILY scope.
     
-    Warning: This will leave orphaned children (pedaços).
-    Consider reassigning them first.
+    Cannot delete users that have children (pedaços). Reassign them first.
     """
     if not crud_user.exists(id):
         raise HTTPException(status_code=404, detail=f"User with id {id} not found")

@@ -16,6 +16,7 @@ import { useFamilyTree } from "./useFamilyTree";
 import FamilyContent from "./FamilyContent";
 import FamilySidebar from "./FamilySidebar";
 import UserForm from "../settings/Family/UserForm";
+import { deleteMember } from "../settings/Family/memberActions";
 import { ProfileViewModal } from "components/Family";
 import { useUserStore } from "stores/useUserStore";
 import { getErrorMessage } from "utils/error";
@@ -64,6 +65,7 @@ export function Component() {
       name: nodeData.name,
       sex: nodeData.sex,
       start_year: nodeData.start_year,
+      end_year: nodeData.end_year,
       faina_name: nodeData.faina_name,
       nmec: nodeData.nmec,
       patrao_id: nodeData.parent,
@@ -87,12 +89,12 @@ export function Component() {
       if (children && children.length > 0) {
         const childNames = children.map(c => c.name).join(", ");
         const confirmed = window.confirm(
-          `Atenção: ${user.name} tem ${children.length} pedaço(s): ${childNames}.\n\nAo eliminar, estes ficarão órfãos. Deseja continuar?`
+          `Atenção: ${user.name} tem ${children.length} pedaço(s): ${childNames}.\n\nAo eliminar, estes ficam sem patrão. Deseja continuar?`
         );
         if (!confirmed) return;
       }
 
-      await FamilyService.deleteUser(user.id);
+      await deleteMember(user.id, children || []);
       setIsFormOpen(false);
       refetch(); // Reload tree data
     } catch (err) {

@@ -7,7 +7,8 @@ import re
 from typing import Optional, List, Tuple
 from pymongo.collection import ReturnDocument
 
-from app.db.db import User as UserCollection
+from app.db.db import User as UserCollection, UserRole as UserRoleCollection
+from app.exception import ImageStorageError
 from app.schemas.user import UserCreate, UserUpdate
 from app.services.storage import storage_client
 from app.core.config import settings
@@ -194,7 +195,11 @@ class CRUDUser:
         return list(self.collection.find())
 
     def update_image(self, user_id: int, image_bytes: bytes | None) -> Optional[dict]:
-        """Update user image. If image_bytes is None, remove image."""
+        """Update user image. If image_bytes is None, remove image.
+
+        Raises ValueError if the photo cannot be used and ImageStorageError if
+        it could not be stored. The current photo is kept in both cases.
+        """
         user = self.get(user_id)
         if not user:
             return None
@@ -205,15 +210,16 @@ class CRUDUser:
         if image_bytes is not None:
             # Reject overly large uploads early
             if len(image_bytes) > 2 * 1024 * 1024:
-                raise ValueError("Image must be under 2MB")
+                raise ValueError("A imagem não pode ter mais de 2 MB")
 
             try:
                 img = Image.open(BytesIO(image_bytes))
-            except Exception:
-                raise ValueError("Invalid image")
+                img = ImageOps.exif_transpose(img)
+                # Reads every pixel, so a truncated file fails here
+                img = img.convert("RGB")
+            except Exception as exc:
+                raise ValueError("O ficheiro não é uma imagem válida") from exc
 
-            img = ImageOps.exif_transpose(img)
-            img = img.convert("RGB")
             # Constrain to a sane size to save bandwidth/storage
             img.thumbnail((1200, 1200))
             buf = BytesIO()
@@ -224,7 +230,7 @@ class CRUDUser:
 
             uploaded = storage_client.upload_image(key, data, "image/jpeg")
             if not uploaded:
-                raise ValueError("Failed to upload image to R2 storage")
+                raise ImageStorageError(f"Failed to store the photo of user {user_id}")
             new_url = uploaded
             
             # Delete old image from R2 if it's different from the new one
@@ -672,11 +678,22 @@ class CRUDUser:
         
         return False
     
+    def _next_id(self) -> int:
+        """Lowest ID above every one in use.
+
+        Counts the user_roles too: entries left by users deleted in the past
+        would otherwise pass to the new user.
+        """
+        last_user = self.collection.find_one(sort=[("_id", -1)])
+        last_role = UserRoleCollection.find_one(sort=[("user_id", -1)])
+        return max(
+            last_user["_id"] if last_user else 0,
+            last_role["user_id"] if last_role else 0,
+        ) + 1
+
     def create(self, *, obj_in: UserCreate) -> dict:
         """Create new user."""
-        # Get next ID
-        max_doc = self.collection.find_one(sort=[("_id", -1)])
-        next_id = (max_doc["_id"] + 1) if max_doc else 1
+        next_id = self._next_id()
         
         # Prepare document
         doc = obj_in.model_dump()
@@ -704,8 +721,9 @@ class CRUDUser:
         return result
     
     def delete(self, *, id: int) -> bool:
-        """Delete user by ID."""
+        """Delete user by ID, with the roles they held."""
         result = self.collection.delete_one({"_id": id})
+        UserRoleCollection.delete_many({"user_id": id})
         return result.deleted_count > 0
     
     def exists(self, id: int) -> bool:

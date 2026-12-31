@@ -45,6 +45,13 @@ def test_deep_children_are_numbered_within_their_own_parent() -> None:
     assert crud.create(obj_in=_new("D", ".1.2."))["_id"] == ".1.2.10."
 
 
+def test_role_moved_from_another_parent_does_not_break_numbering() -> None:
+    make_role(".2.", "Parent")
+    make_role(".7.", "Moved here", super_roles=".2.")
+
+    assert crud.create(obj_in=_new("Child", ".2."))["_id"] == ".2.8."
+
+
 def test_created_role_keeps_all_fields() -> None:
     created = crud.create(
         obj_in=_new("Presidente", short="PRES", female_name="Presidenta", show=True, icon="i.png")

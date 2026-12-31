@@ -8,6 +8,7 @@ from PIL import Image
 
 from app.crud import crud_user as module
 from app.crud.crud_user import user as crud
+from app.exception import ImageStorageError
 from app.schemas.user import UserCreate, UserUpdate
 from app.tests.factories import make_role, make_user, make_user_role
 
@@ -622,7 +623,7 @@ def test_reuploading_identical_image_does_not_delete_it(storage) -> None:
 def test_oversized_upload_is_rejected_before_any_processing(storage) -> None:
     make_user(1, "A")
 
-    with pytest.raises(ValueError, match="under 2MB"):
+    with pytest.raises(ValueError, match="mais de 2 MB"):
         crud.update_image(1, b"0" * (2 * 1024 * 1024 + 1))
 
     storage.upload_image.assert_not_called()
@@ -631,7 +632,7 @@ def test_oversized_upload_is_rejected_before_any_processing(storage) -> None:
 def test_non_image_bytes_are_rejected(storage) -> None:
     make_user(1, "A")
 
-    with pytest.raises(ValueError, match="Invalid image"):
+    with pytest.raises(ValueError, match="não é uma imagem válida"):
         crud.update_image(1, b"definitely not an image")
 
 
@@ -641,7 +642,7 @@ def test_storage_failure_is_reported_and_user_unchanged(storage) -> None:
 
     image = _png()
 
-    with pytest.raises(ValueError, match="Failed to upload"):
+    with pytest.raises(ImageStorageError):
         crud.update_image(1, image)
 
     assert crud.get(1)["image"] == "https://cdn.test/old.jpg"
