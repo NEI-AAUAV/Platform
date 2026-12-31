@@ -15,6 +15,7 @@ import BulkEditModal from "./BulkEditModal";
 import BulkDeleteModal from "./BulkDeleteModal";
 import BulkImportModal from "./BulkImportModal";
 import OrphanModal from "./OrphanModal";
+import { deleteMember, fetchAllMembers } from "./memberActions";
 import { organizations, colors } from "pages/Family/config";
 import { formatYear } from "pages/Family/utils";
 import { getErrorMessage } from "utils/error";
@@ -213,6 +214,7 @@ export function Component() {
 
   // Bulk selection state
   const [selectedIds, setSelectedIds] = useState(new Set());
+  const [selectingAll, setSelectingAll] = useState(false);
   const [lastSelectedIndex, setLastSelectedIndex] = useState(null);
   const [showBulkEdit, setShowBulkEdit] = useState(false);
   const [showBulkDelete, setShowBulkDelete] = useState(false);
@@ -270,17 +272,23 @@ export function Component() {
     return map;
   }, [allUsers]);
 
+  // Filters shared by the list and by "select all"
+  const filters = useMemo(() => {
+    const params = {};
+    if (debouncedSearch) params.search = debouncedSearch;
+    if (yearFilter !== "") params.year = Number.parseInt(yearFilter);
+    if (roleFilterId) params.role_id = roleFilterId;
+    if (roleFilterYear) params.role_year = roleFilterYear;
+    return params;
+  }, [debouncedSearch, yearFilter, roleFilterId, roleFilterYear]);
+
   // Load users with filters
   const fetchUsers = useCallback(async () => {
     if (!hasAccess) return; // Don't run if no access
     setLoading(true);
     setError(null);
     try {
-      const params = { skip: page * limit, limit };
-      if (debouncedSearch) params.search = debouncedSearch;
-      if (yearFilter !== "") params.year = Number.parseInt(yearFilter);
-      if (roleFilterId) params.role_id = roleFilterId;
-      if (roleFilterYear) params.role_year = roleFilterYear;
+      const params = { ...filters, skip: page * limit, limit };
       if (sortBy) {
         params.sort_by = sortBy;
         params.order = sortOrder;
@@ -296,7 +304,7 @@ export function Component() {
     } finally {
       setLoading(false);
     }
-  }, [page, debouncedSearch, yearFilter, roleFilterId, roleFilterYear, sortBy, sortOrder, hasAccess]);
+  }, [page, filters, sortBy, sortOrder, hasAccess]);
 
   useEffect(() => {
     if (!hasAccess) return;
@@ -494,12 +502,14 @@ export function Component() {
         setShowOrphanModal(true);
       } else {
         setDeleteModal(user);
+        setOrphanChildren([]);
         setShowOrphanModal(false);
       }
     } catch (err) {
       console.debug("Ignored exception in check children:", err);
       // If can't check children, proceed with simple delete modal
       setDeleteModal(user);
+      setOrphanChildren([]);
       setShowOrphanModal(false);
     }
   };
@@ -508,7 +518,7 @@ export function Component() {
     if (!deleteModal) return;
     setDeleting(true);
     try {
-      await FamilyService.deleteUser(deleteModal.id);
+      await deleteMember(deleteModal.id, orphanChildren);
       const deletedName = deleteModal.name;
       setDeleteModal(null);
       setShowOrphanModal(false);
@@ -538,12 +548,7 @@ export function Component() {
     if (!deleteModal || !orphanChildren.length) return;
     setDeleting(true);
     try {
-      // Update each child to new patron
-      await Promise.all(orphanChildren.map(child =>
-        FamilyService.updateUser(child.id, { ...child, patrao_id: newPatraoId })
-      ));
-      // Now delete the original user
-      await FamilyService.deleteUser(deleteModal.id);
+      await deleteMember(deleteModal.id, orphanChildren, newPatraoId);
       setDeleteModal(null);
       setShowOrphanModal(false);
       setOrphanChildren([]);
@@ -617,26 +622,24 @@ export function Component() {
     setSelectedIds(new Set());
   };
 
-  // Select all users matching current filters (uses allUsers cache)
-  // This allows selecting across all pages at once
-  const selectAllFiltered = () => {
-    // Use allUsers since it has all cached users
-    // Filter by current search/year if applicable
-    const matchingUsers = allUsers.filter(u => {
-      if (yearFilter && u.start_year !== Number.parseInt(yearFilter)) return false;
-      if (debouncedSearch) {
-        const q = debouncedSearch.toLowerCase();
-        const matchesName = u.name?.toLowerCase().includes(q);
-        const matchesNmec = u.nmec?.toString().includes(q);
-        const matchesId = u.id?.toString() === q;
-        if (!matchesName && !matchesNmec && !matchesId) return false;
-      }
-      return true;
-    });
-    setSelectedIds(new Set(matchingUsers.map(u => u.id)));
+  // Select everyone the current filters match, across all pages. Asks the API,
+  // because allUsers does not hold every member nor know every filter.
+  const selectAllFiltered = async () => {
+    setSelectingAll(true);
+    try {
+      const matching = await fetchAllMembers(filters);
+      setAllUsers(prev => [...prev, ...filterUniqueUsers(matching, extractExistingIds(prev))]);
+      setSelectedIds(new Set(matching.map(u => u.id)));
+    } catch (err) {
+      toast({
+        title: "Erro ao selecionar membros",
+        description: getErrorMessage(err, "Erro desconhecido"),
+        variant: "destructive",
+      });
+    } finally {
+      setSelectingAll(false);
+    }
   };
-
-
 
   const handleBulkDelete = () => {
     // Open bulk delete modal instead of window.confirm
@@ -843,6 +846,7 @@ export function Component() {
                     <button
                       className="btn btn-xs btn-primary btn-outline"
                       onClick={selectAllFiltered}
+                      disabled={selectingAll}
                       title={`Selecionar todos os ${total} resultados`}
                     >
                       Selecionar todos ({total})

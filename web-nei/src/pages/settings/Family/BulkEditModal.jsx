@@ -82,14 +82,12 @@ const BulkEditModal = ({
         }
         if (action === "set_course" && selectedCourse) {
             await FamilyService.updateUser(user.id, {
-                ...user,
                 course_id: Number.parseInt(selectedCourse)
             });
             return true;
         }
         if (action === "set_year") {
             await FamilyService.updateUser(user.id, {
-                ...user,
                 start_year: newYear
             });
             return true;

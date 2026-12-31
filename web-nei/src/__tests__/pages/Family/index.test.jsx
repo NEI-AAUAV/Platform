@@ -30,7 +30,7 @@ vi.mock('../../../pages/Family/FamilyContent', () => ({
     default: ({ onNodeEdit, editMode }) => (
         <div data-testid="family-content">
             Content (EditMode: {editMode ? 'ON' : 'OFF'})
-            <button onClick={() => onNodeEdit && onNodeEdit({ id: 1, name: 'Node 1', parent: 0 })}>Edit Node 1</button>
+            <button onClick={() => onNodeEdit && onNodeEdit({ id: 1, name: 'Node 1', parent: 0, end_year: 23 })}>Edit Node 1</button>
         </div>
     )
 }));
@@ -43,6 +43,7 @@ vi.mock('../../../pages/settings/Family/UserForm', () => ({
     default: ({ isOpen, onClose, user, onSave, onDelete }) => isOpen ? (
         <div role="dialog" data-testid="user-form">
             User Form: {user ? user.name : 'New'}
+            <span>Saída: {user?.end_year ?? 'vazio'}</span>
             <button onClick={onSave}>Save</button>
             <button onClick={() => onDelete && onDelete(user)}>Delete</button>
             <button onClick={onClose}>Close</button>
@@ -137,6 +138,29 @@ describe('FamilyPage', () => {
 
         expect(screen.getByTestId('user-form')).toBeInTheDocument();
         expect(screen.getByText('User Form: Node 1')).toBeInTheDocument();
+    });
+
+    it('passes the leaving year to the form, so saving does not erase it', () => {
+        render(<FamilyPage />);
+
+        fireEvent.click(screen.getByTestId('icon-edit_square').closest('button'));
+        fireEvent.click(screen.getByText('Edit Node 1'));
+
+        expect(screen.getByText('Saída: 23')).toBeInTheDocument();
+    });
+
+    it('makes the pedaços roots before deleting their patrão', async () => {
+        FamilyService.getUserChildren.mockResolvedValue([{ id: 7, name: 'Pedaço', patrao_id: 1 }]);
+        render(<FamilyPage />);
+
+        fireEvent.click(screen.getByTestId('icon-edit_square').closest('button'));
+        fireEvent.click(screen.getByText('Edit Node 1'));
+        fireEvent.click(screen.getByText('Delete'));
+
+        await waitFor(() => expect(FamilyService.deleteUser).toHaveBeenCalledWith(1));
+        expect(FamilyService.updateUser).toHaveBeenCalledWith(7, { patrao_id: null });
+        expect(FamilyService.updateUser.mock.invocationCallOrder[0])
+            .toBeLessThan(FamilyService.deleteUser.mock.invocationCallOrder[0]);
     });
 
     it('handles save from UserForm', () => {
