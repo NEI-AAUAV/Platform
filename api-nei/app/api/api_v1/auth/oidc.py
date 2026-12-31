@@ -37,6 +37,7 @@ import httpx
 from authlib.integrations.starlette_client import OAuth
 from authlib.jose import JsonWebKey, jwt
 from authlib.jose.errors import JoseError
+from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
@@ -50,6 +51,7 @@ from app.api import deps
 from app.api.deps import DbSession
 from app.core.config import settings
 from app.integrations.authentik import group_role_name
+from app.models.device_login import DeviceLogin
 from app.models.user import User
 from app.models.user.user_email import UserEmail
 from app.schemas.user import ScopeEnum, UserCreate
@@ -342,9 +344,28 @@ def _find_user_by_sub_or_email(
     return user
 
 
-def _sync_user(db: Session, user: User, *, authentik_sub: str, name: str, surname: str,
-               nmec: Optional[int], iupi: Optional[str], scopes: list[str]) -> bool:
+def _confirm_ownership(db: Session, user: User, *, authentik_sub: str, email: str) -> bool:
+    """Hand the account to the person Authentik vouches for.
+
+    The account may have been registered with this email by somebody else, so
+    linking it ends every session opened before. Its password stops working
+    too: see `_authenticate_user`.
+    """
     changed = False
+    if user.authentik_sub != authentik_sub:
+        ended = db.execute(delete(DeviceLogin).where(DeviceLogin.user_id == user.id)).rowcount
+        changed = ended > 0
+
+    user_email = db.get(UserEmail, (user.id, email))
+    if user_email is not None and not user_email.active:
+        user_email.active = True
+        changed = True
+    return changed
+
+
+def _sync_user(db: Session, user: User, *, authentik_sub: str, email: str, name: str, surname: str,
+               nmec: Optional[int], iupi: Optional[str], scopes: list[str]) -> bool:
+    changed = _confirm_ownership(db, user, authentik_sub=authentik_sub, email=email)
 
     def _set(attr: str, value) -> None:
         nonlocal changed
@@ -441,7 +462,7 @@ def get_or_create_user_from_oidc(db: Session, userinfo: dict) -> User:
     )
 
     if user:
-        changed = _sync_user(db, user, authentik_sub=authentik_sub, name=name,
+        changed = _sync_user(db, user, authentik_sub=authentik_sub, email=email, name=name,
                              surname=surname, nmec=nmec, iupi=iupi, scopes=scopes)
         logger.info(f"OIDC login: user {user.id} ({'synced' if changed else 'unchanged'})")
         return user
@@ -475,6 +496,8 @@ def get_or_create_user_from_oidc(db: Session, userinfo: dict) -> User:
         db.rollback()
         user = _find_user_by_sub_or_email(db, authentik_sub, email, email_verified=True)
         if user:
+            _sync_user(db, user, authentik_sub=authentik_sub, email=email, name=name,
+                       surname=surname, nmec=nmec, iupi=iupi, scopes=scopes)
             logger.info(f"Concurrent create race resolved: returning user {user.id}")
             return user
         raise

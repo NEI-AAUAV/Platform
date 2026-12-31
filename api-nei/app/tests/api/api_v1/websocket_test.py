@@ -169,11 +169,43 @@ def test_tacaua_socket_is_removed_on_disconnect(ws_app, fresh_managers) -> None:
         assert tacaua.active_connections[tacaua_ws.ConnectionType.GENERAL] == []
 
 
-def test_http_broadcast_pushes_payload_to_connected_sockets(ws_app) -> None:
+TOKEN_HEADER = "X-Internal-Token"
+
+
+@pytest.fixture
+def broadcast_token(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    monkeypatch.setattr(settings, "INTERNAL_BROADCAST_TOKEN", "service-secret")
+    return {TOKEN_HEADER: "service-secret"}
+
+
+@pytest.mark.parametrize("headers", [{}, {TOKEN_HEADER: ""}, {TOKEN_HEADER: "wrong"}, {TOKEN_HEADER: "é"}])
+def test_http_broadcast_rejects_callers_without_the_token(
+    ws_app, broadcast_token, fresh_managers, headers
+) -> None:
+    _, tacaua = fresh_managers
+    tacaua.broadcast = AsyncMock()
+    raw = {k: v.encode() for k, v in headers.items()}
+    with TestClient(ws_app) as client:
+        r = client.post(f"{API}/ws/broadcast", json={"topic": "X"}, headers=raw)
+
+    assert r.status_code == 403
+    tacaua.broadcast.assert_not_awaited()
+
+
+@pytest.mark.parametrize("headers", [{}, {TOKEN_HEADER: ""}, {TOKEN_HEADER: "anything"}])
+def test_http_broadcast_is_closed_when_no_token_is_configured(ws_app, monkeypatch, headers) -> None:
+    monkeypatch.setattr(settings, "INTERNAL_BROADCAST_TOKEN", "")
+    with TestClient(ws_app) as client:
+        r = client.post(f"{API}/ws/broadcast", json={"topic": "X"}, headers=headers)
+
+    assert r.status_code == 403
+
+
+def test_http_broadcast_pushes_payload_to_connected_sockets(ws_app, broadcast_token) -> None:
     payload = {"topic": "UPDATE_LIVE_GAME", "game": {"id": 7}}
     with TestClient(ws_app) as client:
         with client.websocket_connect(f"{API}/ws") as ws:
-            r = client.post(f"{API}/ws/broadcast", json=payload)
+            r = client.post(f"{API}/ws/broadcast", json=payload, headers=broadcast_token)
 
             assert r.status_code == 200
             assert r.json() == {
@@ -183,15 +215,15 @@ def test_http_broadcast_pushes_payload_to_connected_sockets(ws_app) -> None:
             assert ws.receive_json() == payload
 
 
-def test_http_broadcast_without_listeners_still_succeeds(ws_app) -> None:
+def test_http_broadcast_without_listeners_still_succeeds(ws_app, broadcast_token) -> None:
     with TestClient(ws_app) as client:
-        r = client.post(f"{API}/ws/broadcast", json={"topic": "X"})
+        r = client.post(f"{API}/ws/broadcast", json={"topic": "X"}, headers=broadcast_token)
 
     assert r.status_code == 200
 
 
-def test_http_broadcast_rejects_non_object_body(ws_app) -> None:
+def test_http_broadcast_rejects_non_object_body(ws_app, broadcast_token) -> None:
     with TestClient(ws_app) as client:
-        r = client.post(f"{API}/ws/broadcast", content="[1,2]", headers={"content-type": "application/json"})
+        r = client.post(f"{API}/ws/broadcast", content="[1,2]", headers={"content-type": "application/json", **broadcast_token})
 
     assert r.status_code == 422

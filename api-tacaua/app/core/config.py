@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # PostgreSQL DB
     SCHEMA_NAME: str = "tacaua"
     API_NEI_SERVER: str = "localhost"
+    # Must match INTERNAL_BROADCAST_TOKEN on api-nei
+    INTERNAL_BROADCAST_TOKEN: str = ""
     POSTGRES_SERVER: str = "localhost"
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = "postgres"

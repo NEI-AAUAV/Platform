@@ -70,7 +70,9 @@ async def get_next_played(
 
 def ws_send_update(data):
     requests.post(
-        f"http://{settings.API_NEI_SERVER}:8000/api/nei/v1/ws/broadcast", json=data
+        f"http://{settings.API_NEI_SERVER}:8000/api/nei/v1/ws/broadcast",
+        json=data,
+        headers={"X-Internal-Token": settings.INTERNAL_BROADCAST_TOKEN},
     )
 
 

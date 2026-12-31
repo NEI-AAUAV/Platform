@@ -106,6 +106,8 @@ services:
       JWT_SECRET_KEY_PATH: /jwt.key
       JWT_PUBLIC_KEY_PATH: /jwt.key.pub
       EMAIL_SENDER_ADDRESS: ${EMAIL_SENDER_ADDRESS}
+      # Shared with api_tacaua; empty keeps /ws/broadcast closed
+      INTERNAL_BROADCAST_TOKEN: ${INTERNAL_BROADCAST_TOKEN:-}
       ENABLED_EXTENSIONS: ${ENABLED_EXTENSIONS:-}
       GIT_COMMIT: ${GIT_COMMIT:-}
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST}
@@ -153,6 +155,7 @@ services:
   #   environment:
   #     ENV: production
   #     API_NEI_SERVER: api_nei
+  #     INTERNAL_BROADCAST_TOKEN: ${INTERNAL_BROADCAST_TOKEN}
   #     POSTGRES_SERVER: db_pg
   #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
   #     PUBLIC_KEY: /jwt.key.pub

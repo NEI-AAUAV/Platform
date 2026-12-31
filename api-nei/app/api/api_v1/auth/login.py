@@ -29,7 +29,13 @@ def _authenticate_user(db: Session, email: str, password: str) -> User | Literal
     if maybe_user is None:
         return False
 
-    user, _ = maybe_user
+    user, user_email = maybe_user
+
+    # Anyone can register with somebody else's email, so an unconfirmed one
+    # proves nothing. Once linked, Authentik is the only way in: the password
+    # may predate the link and belong to whoever registered first.
+    if not user_email.active or user.authentik_sub is not None:
+        return False
 
     if not pwd_context.verify(password, user.hashed_password):
         return False

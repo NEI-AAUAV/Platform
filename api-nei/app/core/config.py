@@ -147,6 +147,10 @@ class Settings(BaseSettings):
     ## local Authentik with a self-signed certificate.
     OIDC_VERIFY_SSL: bool = True
 
+    # Shared with the services allowed to call /ws/broadcast (api-tacaua).
+    # Empty keeps the endpoint closed.
+    INTERNAL_BROADCAST_TOKEN: str = ""
+
     # Commit the running image was built from; set by the deploy workflow.
     GIT_COMMIT: str = ""
 
