@@ -18,6 +18,10 @@ class APIException(HTTPException):
         super().__init__(*args, **kwargs)
 
 
+class ImageStorageError(Exception):
+    """The image store did not accept the photo."""
+
+
 class NotFoundException(APIException):
     status_code = 404
     detail = "Result Not Found"
