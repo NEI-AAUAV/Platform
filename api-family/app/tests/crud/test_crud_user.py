@@ -1,10 +1,11 @@
 """User collection: queries, role enrichment, the family tree and image upload."""
 
 from io import BytesIO
+from time import process_time
 from unittest.mock import MagicMock
 
 import pytest
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 from app.crud import crud_user as module
 from app.crud.crud_user import user as crud
@@ -559,6 +560,15 @@ def _png(size=(10, 10), mode="RGB") -> bytes:
     return buf.getvalue()
 
 
+def _png_with_repeated_exif_marker() -> bytes:
+    """Valid PNG whose metadata took Pillow < 13 many seconds to read (CVE-2026-96643)."""
+    chunk = BytesIO()
+    PngImagePlugin.putchunk(chunk, b"eXIf", b"Exif\x00\x00" * 300_000)
+    plain = _png()
+    header_end = 33  # signature and IHDR
+    return plain[:header_end] + chunk.getvalue() + plain[header_end:]
+
+
 @pytest.fixture
 def storage(monkeypatch) -> MagicMock:
     mock = MagicMock()
@@ -634,6 +644,18 @@ def test_non_image_bytes_are_rejected(storage) -> None:
 
     with pytest.raises(ValueError, match="não é uma imagem válida"):
         crud.update_image(1, b"definitely not an image")
+
+
+def test_crafted_metadata_does_not_keep_the_api_busy(storage) -> None:
+    make_user(1, "A")
+    started = process_time()
+
+    try:
+        crud.update_image(1, _png_with_repeated_exif_marker())
+    except ValueError:
+        pass  # refusing the file is fine; taking seconds is not
+
+    assert process_time() - started < 1
 
 
 def test_storage_failure_is_reported_and_user_unchanged(storage) -> None:
