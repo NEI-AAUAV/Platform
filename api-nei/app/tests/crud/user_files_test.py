@@ -1,11 +1,12 @@
 """Profile picture and curriculum handling of CRUDUser (no database needed)."""
 from io import BytesIO
 from pathlib import Path
+from time import process_time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from PIL import Image
+from PIL import Image, PngImagePlugin
 from starlette.datastructures import UploadFile
 
 from app.crud.crud_user import user as crud_user
@@ -44,7 +45,37 @@ def _image_bytes(fmt: str = "PNG", mode: str = "RGBA") -> bytes:
     return buf.getvalue()
 
 
+def _png_with_repeated_exif_marker() -> bytes:
+    """Valid PNG whose metadata took Pillow < 13 many seconds to read (CVE-2026-96643)."""
+    chunk = BytesIO()
+    PngImagePlugin.putchunk(chunk, b"eXIf", b"Exif\x00\x00" * 300_000)
+    plain = _image_bytes("PNG")
+    header_end = 33  # signature and IHDR
+    return plain[:header_end] + chunk.getvalue() + plain[header_end:]
+
+
 # --- update_image -----------------------------------------------------------
+
+
+async def test_crafted_metadata_is_refused_at_once(db) -> None:
+    started = process_time()
+
+    with pytest.raises(FileFormatException):
+        await crud_user.update_image(
+            db, db_obj=_db_user(), image=_png_with_repeated_exif_marker()
+        )
+
+    assert process_time() - started < 1
+
+
+async def test_truncated_photo_is_refused(db) -> None:
+    photo = BytesIO()
+    Image.effect_noise((200, 200), 50).save(photo, format="PNG")
+
+    with pytest.raises(FileFormatException):
+        await crud_user.update_image(
+            db, db_obj=_db_user(), image=photo.getvalue()[:2000]
+        )
 
 
 async def test_image_is_stored_as_jpeg_named_after_its_hash(static_cwd, db) -> None:

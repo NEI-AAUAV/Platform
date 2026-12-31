@@ -1,4 +1,4 @@
-FROM python:3.10-slim AS requirements-stage
+FROM python:3.12-slim AS requirements-stage
 
 WORKDIR /tmp
 
@@ -16,12 +16,14 @@ RUN poetry export -f requirements.txt --output requirements.txt --without-hashes
     && pip install --target=/opt/dependencies --no-compile --no-cache-dir -r requirements.txt
 
 # Runtime stage
-FROM tiangolo/uvicorn-gunicorn-fastapi:python3.10-slim
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 WORKDIR /api_nei
+
+RUN pip install --no-cache-dir "gunicorn==27.0.1" "uvicorn[standard]==0.54.0"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libmagic1 \
@@ -29,7 +31,7 @@ RUN apt-get update \
     && mkdir static
 
 COPY --from=requirements-stage /opt/dependencies /opt/dependencies
-ENV PYTHONPATH="${PYTHONPATH}:/opt/dependencies"
+ENV PYTHONPATH="/api_nei:/opt/dependencies"
 
 COPY ./app ./app
 # Migrations run from this same image by the `api_nei_migrate` one-shot service

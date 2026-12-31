@@ -181,11 +181,15 @@ class CRUDUser(CRUDBase[User, UserCreate, UserUpdate]):
 
             # NOTE: images are not rescaled yet
 
-            # Handle EXIF orientation tag
-            img = ImageOps.exif_transpose(img)
+            try:
+                # Handle EXIF orientation tag
+                img = ImageOps.exif_transpose(img)
 
-            # Convert image mode to RGB to allow JPEG conversion
-            img = img.convert("RGB")
+                # Convert image mode to RGB to allow JPEG conversion
+                img = img.convert("RGB")
+            except Exception as exc:
+                # Damaged metadata or pixels are only found when they are read
+                raise FileFormatException() from exc
 
             # Create path if it doesn't exist
             os.makedirs(f"static/users/{db_obj.id}", exist_ok=True)

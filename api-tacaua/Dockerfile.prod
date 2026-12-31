@@ -1,4 +1,4 @@
-FROM python:3.10-slim as requirements-stage
+FROM python:3.12-slim as requirements-stage
 
 WORKDIR /tmp
 
@@ -10,21 +10,25 @@ RUN apt-get update \
 
 COPY ./pyproject.toml ./poetry.lock* /tmp/
 
+RUN poetry self add poetry-plugin-export
+
 RUN poetry export -f requirements.txt --output requirements.txt --without-hashes --only main \
     && pip install --target=/opt/dependencies --no-compile --no-cache-dir -r requirements.txt
 
 # Runtime stage
-FROM tiangolo/uvicorn-gunicorn-fastapi:python3.10-slim
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE 1
 ENV PYTHONUNBUFFERED 1
 
 WORKDIR /api_tacaua
 
+RUN pip install --no-cache-dir "gunicorn==27.0.1" "uvicorn[standard]==0.54.0"
+
 RUN mkdir static
 
 COPY --from=requirements-stage /opt/dependencies /opt/dependencies
-ENV PYTHONPATH="${PYTHONPATH}:/opt/dependencies"
+ENV PYTHONPATH="/api_tacaua:/opt/dependencies"
 
 COPY ./app ./app
 
