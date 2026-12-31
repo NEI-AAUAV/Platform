@@ -12,3 +12,7 @@ DEFAULT_SORT_ORDER = "asc"
 DEFAULT_SKIP = 0
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
+
+# The one member drawn with a heart in the tree. Compared here so that the public
+# tree only says whether someone is highlighted, never their student number.
+HIGHLIGHTED_NMEC = 76368

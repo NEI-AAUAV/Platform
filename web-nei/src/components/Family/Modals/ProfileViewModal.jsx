@@ -149,7 +149,7 @@ const ProfileViewModal = ({ isOpen, user, allUsers, onClose, onNavigateToNode })
                                 <div className="relative mb-4 flex justify-center items-center">
 
                                     {/* Special Heart Border Overlay */}
-                                    {user.nmec === 76368 && (
+                                    {user.highlighted && (
                                         <div
                                             className="absolute pointer-events-none"
                                             style={{
@@ -338,7 +338,7 @@ ProfileViewModal.propTypes = {
         end_year: PropTypes.number,
         course_id: PropTypes.number,
         parent: PropTypes.number,
-        nmec: PropTypes.number,
+        highlighted: PropTypes.bool,
         image: PropTypes.string,
         organizations: PropTypes.arrayOf(PropTypes.shape({
             name: PropTypes.string,

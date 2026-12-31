@@ -136,4 +136,12 @@ describe('ProfileViewModal insignias', () => {
         expect(container).toBeEmptyDOMElement();
         expect(screen.queryByText('Insígnias')).not.toBeInTheDocument();
     });
+
+    it.each([[true, 1], [false, 0], [undefined, 0]])('shows the heart border when highlighted is %s', (highlighted, count) => {
+        const { container } = renderModal({ user: { ...user, highlighted } });
+
+        const hearts = [...container.ownerDocument.querySelectorAll('div')]
+            .filter((div) => div.style.width === '130%');
+        expect(hearts).toHaveLength(count);
+    });
 });

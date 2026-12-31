@@ -30,7 +30,7 @@ vi.mock('../../../pages/Family/FamilyContent', () => ({
     default: ({ onNodeEdit, editMode }) => (
         <div data-testid="family-content">
             Content (EditMode: {editMode ? 'ON' : 'OFF'})
-            <button onClick={() => onNodeEdit && onNodeEdit({ id: 1, name: 'Node 1', parent: 0, end_year: 23 })}>Edit Node 1</button>
+            <button onClick={() => onNodeEdit && onNodeEdit({ id: 1, name: 'Node 1', parent: 0 })}>Edit Node 1</button>
         </div>
     )
 }));
@@ -44,6 +44,7 @@ vi.mock('../../../pages/settings/Family/UserForm', () => ({
         <div role="dialog" data-testid="user-form">
             User Form: {user ? user.name : 'New'}
             <span>Saída: {user?.end_year ?? 'vazio'}</span>
+            <span>Nmec: {user?.nmec ?? 'vazio'}</span>
             <button onClick={onSave}>Save</button>
             <button onClick={() => onDelete && onDelete(user)}>Delete</button>
             <button onClick={onClose}>Close</button>
@@ -91,6 +92,9 @@ describe('FamilyPage', () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         vi.spyOn(window, 'alert').mockImplementation(() => { });
 
+        FamilyService.getUserById.mockResolvedValue({
+            id: 1, name: 'Node 1', end_year: 23, nmec: 111222, patrao_id: null, user_roles: [],
+        });
         FamilyService.getUserChildren.mockResolvedValue([]);
         FamilyService.deleteUser.mockResolvedValue({});
     });
@@ -130,23 +134,36 @@ describe('FamilyPage', () => {
         expect(screen.queryByTestId('icon-edit_square')).not.toBeInTheDocument();
     });
 
-    it('opens UserForm when a node is clicked in edit mode', () => {
+    it('opens UserForm when a node is clicked in edit mode', async () => {
         render(<FamilyPage />);
 
         fireEvent.click(screen.getByTestId('icon-edit_square').closest('button'));
         fireEvent.click(screen.getByText('Edit Node 1'));
 
-        expect(screen.getByTestId('user-form')).toBeInTheDocument();
+        expect(await screen.findByTestId('user-form')).toBeInTheDocument();
         expect(screen.getByText('User Form: Node 1')).toBeInTheDocument();
     });
 
-    it('passes the leaving year to the form, so saving does not erase it', () => {
+    it('opens the form with the full record, so saving does not erase what the tree lacks', async () => {
         render(<FamilyPage />);
 
         fireEvent.click(screen.getByTestId('icon-edit_square').closest('button'));
         fireEvent.click(screen.getByText('Edit Node 1'));
 
-        expect(screen.getByText('Saída: 23')).toBeInTheDocument();
+        expect(await screen.findByText('Saída: 23')).toBeInTheDocument();
+        expect(screen.getByText('Nmec: 111222')).toBeInTheDocument();
+        expect(FamilyService.getUserById).toHaveBeenCalledWith(1);
+    });
+
+    it('does not open the form when the full record cannot be loaded', async () => {
+        FamilyService.getUserById.mockRejectedValue(new Error('down'));
+        render(<FamilyPage />);
+
+        fireEvent.click(screen.getByTestId('icon-edit_square').closest('button'));
+        fireEvent.click(screen.getByText('Edit Node 1'));
+
+        await waitFor(() => expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('Erro ao abrir membro')));
+        expect(screen.queryByTestId('user-form')).not.toBeInTheDocument();
     });
 
     it('makes the pedaços roots before deleting their patrão', async () => {
@@ -155,7 +172,7 @@ describe('FamilyPage', () => {
 
         fireEvent.click(screen.getByTestId('icon-edit_square').closest('button'));
         fireEvent.click(screen.getByText('Edit Node 1'));
-        fireEvent.click(screen.getByText('Delete'));
+        fireEvent.click(await screen.findByText('Delete'));
 
         await waitFor(() => expect(FamilyService.deleteUser).toHaveBeenCalledWith(1));
         expect(FamilyService.updateUser).toHaveBeenCalledWith(7, { patrao_id: null });
@@ -179,7 +196,7 @@ describe('FamilyPage', () => {
 
         fireEvent.click(screen.getByTestId('icon-edit_square').closest('button'));
         fireEvent.click(screen.getByText('Edit Node 1'));
-        fireEvent.click(screen.getByText('Delete'));
+        fireEvent.click(await screen.findByText('Delete'));
 
         await waitFor(() => {
             expect(FamilyService.deleteUser).toHaveBeenCalledWith(1);
